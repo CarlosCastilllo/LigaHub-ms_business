@@ -18,6 +18,7 @@ import { EscenariosService } from './escenarios.service';
 
 describe('EscenariosService', () => {
   let service: EscenariosService;
+  const sum = jest.fn<Repository<Localidad>['sum']>();
   let escenariosRepository: jest.Mocked<
     Pick<Repository<Escenario>, 'save' | 'find' | 'findOne' | 'remove'>
   >;
@@ -82,6 +83,19 @@ describe('EscenariosService', () => {
     escenariosRepository.save.mockImplementation(
       async (entity) => entity as Escenario,
     );
+    sum.mockReset().mockResolvedValue(0);
+    const tx = {
+      getRepository: (entity: typeof Escenario | typeof Localidad) =>
+        entity === Escenario ? escenariosRepository : { sum },
+    };
+    Object.assign(escenariosRepository, {
+      manager: {
+        transaction: (
+          _isolation: string,
+          work: (manager: typeof tx) => Promise<unknown>,
+        ) => work(tx),
+      },
+    });
     service = new EscenariosService(
       escenariosRepository as unknown as Repository<Escenario>,
     );
@@ -264,6 +278,29 @@ describe('EscenariosService', () => {
 
     expect(result.capacidad).toBe(40000);
     expect(result.nombre).toBe('Estadio Palogrande');
+  });
+
+  it('acepta el aforo igual al total asignado y rechaza bajarlo un cupo más', async () => {
+    mockTabla(escenario());
+    sum.mockResolvedValue(30000);
+    await expect(
+      service.update(escenarioId, { capacidad: 29999 }),
+    ).rejects.toBeInstanceOf(ConflictException);
+    expect(escenariosRepository.save).not.toHaveBeenCalled();
+    await expect(
+      service.update(escenarioId, { capacidad: 30000 }),
+    ).resolves.toMatchObject({ capacidad: 30000 });
+  });
+
+  it('permite aumentar gradualmente el aforo de un escenario excedido', async () => {
+    mockTabla(escenario());
+    sum.mockResolvedValue(42000);
+    await expect(
+      service.update(escenarioId, { capacidad: 35999 }),
+    ).rejects.toBeInstanceOf(ConflictException);
+    await expect(
+      service.update(escenarioId, { capacidad: 37000 }),
+    ).resolves.toMatchObject({ capacidad: 37000 });
   });
 
   it('reassigns the parent to a valid escenario', async () => {

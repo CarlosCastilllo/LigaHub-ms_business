@@ -1,4 +1,6 @@
 import { Module } from '@nestjs/common';
+import { NotificationsClient } from '../common/notifications/notifications.client';
+import { VinculacionAficionadoService } from './mi-aficionado/vinculacion-aficionado.service';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AficionadoEquipo } from '../aficionado-equipo/entities/aficionado-equipo.entity';
 import { Equipo } from '../equipos/entities/equipo.entity';
@@ -12,7 +14,7 @@ import { MiAficionadoService } from './mi-aficionado/mi-aficionado.service';
   imports: [TypeOrmModule.forFeature([Aficionado, AficionadoEquipo, Equipo])],
   // MiAficionadoController va primero: /aficionados/me antes que /aficionados/:id.
   controllers: [MiAficionadoController, AficionadosController],
-  providers: [AficionadosService, MiAficionadoService],
+  providers: [AficionadosService, MiAficionadoService, VinculacionAficionadoService, NotificationsClient],
   exports: [AficionadosService, MiAficionadoService],
 })
 export class AficionadosModule {}

@@ -4,6 +4,7 @@ import { Escenario } from '../../escenarios/entities/escenario.entity';
 import {
   Column,
   Entity,
+  Index,
   JoinColumn,
   ManyToOne,
   OneToMany,
@@ -13,12 +14,29 @@ import {
 import type { Relation } from 'typeorm';
 
 @Entity('localidades')
+@Index('UQ_localidades_nombre_escenario', ['nombreNormalizado', 'escenario'], {
+  unique: true,
+})
 export class Localidad {
   @PrimaryGeneratedColumn('uuid')
   id!: string;
 
   @Column({ type: 'varchar', length: 100 })
   nombre!: string;
+
+  @Column({
+    name: 'nombre_normalizado',
+    type: 'varchar',
+    length: 100,
+    charset: 'utf8mb4',
+    collation: 'utf8mb4_unicode_ci',
+    asExpression: "REGEXP_REPLACE(nombre, '^[[:space:]]+|[[:space:]]+$', '')",
+    generatedType: 'STORED',
+    select: false,
+    insert: false,
+    update: false,
+  })
+  nombreNormalizado!: string;
 
   @Column({ type: 'int' })
   capacidad!: number;

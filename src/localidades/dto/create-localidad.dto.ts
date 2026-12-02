@@ -1,3 +1,4 @@
+import { Transform } from 'class-transformer';
 import {
   IsInt,
   IsNotEmpty,
@@ -7,8 +8,12 @@ import {
   MaxLength,
   Min,
 } from 'class-validator';
+import { recortarNombreLocalidad } from '../nombre-localidad';
 
 export class CreateLocalidadDto {
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? recortarNombreLocalidad(value) : value,
+  )
   @IsString()
   @IsNotEmpty()
   @MaxLength(100)

@@ -11,6 +11,7 @@ import { EscenarioResponseDto } from './dto/escenario-response.dto';
 import { UpdateEscenarioDto } from './dto/update-escenario.dto';
 import { Escenario } from './entities/escenario.entity';
 import { EscenarioMapper } from './mappers/escenario.mapper';
+import { bloquearEscenario, cuposAsignados } from './aforo';
 
 const ESCENARIO_RELATIONS = {
   escenario_padre: true,
@@ -53,19 +54,23 @@ export class EscenariosService {
     id: string,
     dto: UpdateEscenarioDto,
   ): Promise<EscenarioResponseDto> {
-    const escenario = await this.findEscenario(id);
-    if (dto.escenario_padre_id === null) {
-      escenario.escenario_padre = null;
-    } else if (dto.escenario_padre_id !== undefined) {
-      escenario.escenario_padre = await this.findPadreSinCiclo(
-        id,
-        dto.escenario_padre_id,
-      );
-    }
-    const saved = await this.escenariosRepository.save(
-      EscenarioMapper.mergeEntity(escenario, dto),
-    );
-    return EscenarioMapper.toResponseDto(saved);
+    return this.escenariosRepository.manager.transaction('READ COMMITTED', async (tx) => {
+      const repo = tx.getRepository(Escenario);
+      const escenario = await bloquearEscenario(tx, id);
+      if (dto.capacidad !== undefined && dto.capacidad < escenario.capacidad) {
+        const asignados = await cuposAsignados(tx, id);
+        if (dto.capacidad < asignados) {
+          throw new ConflictException(`Las localidades ya tienen ${asignados} cupos asignados. Reduzca primero sus capacidades.`);
+        }
+      }
+      if (dto.escenario_padre_id === null) {
+        escenario.escenario_padre = null;
+      } else if (dto.escenario_padre_id !== undefined) {
+        escenario.escenario_padre = await this.findPadreSinCiclo(id, dto.escenario_padre_id, repo);
+      }
+      await repo.save(EscenarioMapper.mergeEntity(escenario, dto));
+      return EscenarioMapper.toResponseDto(await this.findEscenario(id, repo));
+    });
   }
 
   async remove(id: string): Promise<{ message: string }> {
@@ -103,11 +108,12 @@ export class EscenariosService {
   private async findPadreSinCiclo(
     id: string,
     padreId: string,
+    repo: Repository<Escenario>,
   ): Promise<Escenario> {
     if (padreId === id) {
       throw new BadRequestException('Un escenario no puede ser su propio escenario padre');
     }
-    const padre = await this.findEscenarioSimple(padreId);
+    const padre = await this.findEscenarioSimple(padreId, repo);
 
     const visitados = new Set<string>([padre.id]);
     let ancestroId = padre.escenario_padre_id ?? null;
@@ -118,7 +124,7 @@ export class EscenariosService {
         );
       }
       visitados.add(ancestroId);
-      const ancestro = await this.escenariosRepository.findOne({
+      const ancestro = await repo.findOne({
         where: { id: ancestroId },
       });
       ancestroId = ancestro?.escenario_padre_id ?? null;
@@ -126,8 +132,8 @@ export class EscenariosService {
     return padre;
   }
 
-  private async findEscenario(id: string): Promise<Escenario> {
-    const escenario = await this.escenariosRepository.findOne({
+  private async findEscenario(id: string, repo = this.escenariosRepository): Promise<Escenario> {
+    const escenario = await repo.findOne({
       where: { id },
       relations: ESCENARIO_RELATIONS,
     });
@@ -137,8 +143,8 @@ export class EscenariosService {
     return escenario;
   }
 
-  private async findEscenarioSimple(id: string): Promise<Escenario> {
-    const escenario = await this.escenariosRepository.findOne({
+  private async findEscenarioSimple(id: string, repo = this.escenariosRepository): Promise<Escenario> {
+    const escenario = await repo.findOne({
       where: { id },
     });
     if (!escenario) {

@@ -40,12 +40,21 @@ export interface ResumenCorreo extends MarcadorCorreo {
 }
 
 // Cliente de ms-notificaciones (Flask + Gmail). Autentica con X-Service-Key.
-// Ningún método lanza: el correo es secundario y devuelven cuántos se enviaron.
+// El resultado distingue las entregas confirmadas de los fallos del transporte.
 @Injectable()
 export class NotificationsClient {
   private readonly logger = new Logger(NotificationsClient.name);
 
   constructor(private readonly configService: ConfigService) {}
+
+  async enviarVinculacion(email: string, clave: string, minutes: number): Promise<boolean> {
+    const enviados = await this.enviar(
+      '/api/aficionados/vinculacion/send',
+      { email, clave, expires_minutes: minutes },
+      'de vinculación de aficionado',
+    );
+    return enviados === 1;
+  }
 
   // HU-GC-06: aviso de nuevo partido.
   enviarNuevoPartido(
