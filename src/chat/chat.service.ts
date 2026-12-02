@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -7,6 +8,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { EntityManager, LessThan, Repository } from 'typeorm';
 import { isDuplicateEntry } from '../common/database/is-duplicate-entry';
 import { SecurityUsersClient } from '../common/security/security-users.client';
+import type { TipoPerfil } from '../perfiles/dto/perfiles-response.dto';
 import { PerfilesService } from '../perfiles/perfiles.service';
 import {
   ConversacionResponseDto,
@@ -24,6 +26,8 @@ import { ChatMapper } from './mappers/chat.mapper';
 import { ChatEventsPublisher } from './realtime/chat-events.publisher';
 
 const DESTINATARIO_NO_DISPONIBLE = 'El destinatario no está disponible';
+const ENVIO_BLOQUEADO =
+  'El destinatario no está disponible. La conversación se conserva, pero no puedes enviarle mensajes.';
 
 /**
  * HU-GH-01: chat individual entre hinchas y jugadores. El usuario siempre sale
@@ -41,8 +45,11 @@ export class ChatService {
     private readonly publisher: ChatEventsPublisher,
   ) {}
 
-  /** CA-11: conversaciones del usuario, las de actividad más reciente primero. */
-  async listar(userId: number): Promise<ConversacionResponseDto[]> {
+  /**
+   * CA-11, CA-18: conversaciones del usuario, las de actividad más reciente
+   * primero, indicando si cada participante sigue disponible.
+   */
+  async listar(userId: number, authorization?: string): Promise<ConversacionResponseDto[]> {
     await this.perfilesService.assertElegible(userId);
     const conversaciones = await this.conversacionesRepository.find({
       where: [{ usuario_menor_id: userId }, { usuario_mayor_id: userId }],
@@ -51,13 +58,14 @@ export class ChatService {
     const otros = conversaciones.map(
       (conversacion) => ChatMapper.otroParticipante(conversacion, userId).user_id,
     );
-    const [tipos, ultimos] = await Promise.all([
-      this.perfilesService.resolverTiposDe(otros),
+    const [disponibilidad, ultimos] = await Promise.all([
+      this.disponibilidad(otros, authorization),
       Promise.all(conversaciones.map((conversacion) => this.ultimoMensaje(conversacion.id))),
     ]);
-    return conversaciones.map((conversacion, i) =>
-      ChatMapper.toConversacionDto(conversacion, userId, tipos.get(otros[i]) ?? [], ultimos[i]),
-    );
+    return conversaciones.map((conversacion, i) => {
+      const { tipos, disponible } = disponibilidad.get(otros[i]) ?? { tipos: [], disponible: false };
+      return ChatMapper.toConversacionDto(conversacion, userId, tipos, ultimos[i], disponible);
+    });
   }
 
   /**
@@ -120,7 +128,8 @@ export class ChatService {
     const tipos = await this.perfilesService.resolverTiposDe([destinatario.id]);
     const ultimo = nueva ? null : await this.ultimoMensaje(conversacion.id);
     return Object.assign(
-      ChatMapper.toConversacionDto(conversacion, userId, tipos.get(destinatario.id) ?? [], ultimo),
+      // Recién verificado: cuenta activa (lookup) y perfil elegible.
+      ChatMapper.toConversacionDto(conversacion, userId, tipos.get(destinatario.id) ?? [], ultimo, true),
       { nueva },
     );
   }
@@ -147,18 +156,27 @@ export class ChatService {
   }
 
   /**
-   * CA-08, CA-09, CA-13: guarda el mensaje (remitente y fecha los fija el
-   * servidor) y lo emite a ambos participantes.
+   * CA-08, CA-09, CA-13, CA-18: guarda el mensaje (remitente y fecha los fija
+   * el servidor) y lo emite a ambos participantes. Si el otro participante
+   * dejó de estar disponible, se rechaza (409) sin guardar nada; la
+   * conversación y su historial se conservan (decisiones D-6 y D-7).
    */
   async enviarMensaje(
     userId: number,
     conversacionId: string,
     contenido: string,
+    authorization?: string,
   ): Promise<MensajeResponseDto> {
     await this.perfilesService.assertElegible(userId);
     const conversacion = await this.findParticipada(conversacionId, userId);
     const texto = typeof contenido === 'string' ? contenido.trim() : '';
     if (!texto) throw new BadRequestException('El mensaje no puede estar vacío');
+
+    const otroId = ChatMapper.otroParticipante(conversacion, userId).user_id;
+    const disponibilidad = await this.disponibilidad([otroId], authorization);
+    if (!disponibilidad.get(otroId)?.disponible) {
+      throw new ConflictException(ENVIO_BLOQUEADO);
+    }
 
     const enviadoEn = new Date();
     const mensaje = await this.conversacionesRepository.manager.transaction(
@@ -182,6 +200,31 @@ export class ChatService {
       dto,
     );
     return dto;
+  }
+
+  /**
+   * D-2 aplicada a conversaciones existentes: disponible = cuenta activa en
+   * ms-security y perfil de hincha o de jugador activo. Una sola consulta a
+   * ms-security por operación.
+   */
+  private async disponibilidad(
+    userIds: number[],
+    authorization?: string,
+  ): Promise<Map<number, { tipos: TipoPerfil[]; disponible: boolean }>> {
+    const resultado = new Map<number, { tipos: TipoPerfil[]; disponible: boolean }>();
+    if (userIds.length === 0) return resultado;
+    const [tipos, activas] = await Promise.all([
+      this.perfilesService.resolverTiposDe(userIds),
+      this.securityUsers.estadoDeCuentas(userIds, authorization),
+    ]);
+    for (const id of userIds) {
+      const perfiles = tipos.get(id) ?? [];
+      resultado.set(id, {
+        tipos: perfiles,
+        disponible: perfiles.length > 0 && activas.get(id) === true,
+      });
+    }
+    return resultado;
   }
 
   /** Para quien no participa, la conversación "no existe" (CA-12). */

@@ -5,6 +5,11 @@ export class ParticipanteDto {
   nombre!: string;
   email!: string;
   perfiles!: TipoPerfil[];
+  /**
+   * CA-18: false si la cuenta está inactiva o ya no es hincha ni jugador
+   * activo. La conversación se conserva, pero no se le puede escribir.
+   */
+  disponible!: boolean;
 }
 
 export class UltimoMensajeDto {

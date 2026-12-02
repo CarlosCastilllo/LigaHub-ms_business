@@ -45,13 +45,13 @@ describe('ChatController (HU-GH-01)', () => {
   });
 
   it('delegates listing, history and sending with the session user', async () => {
-    await controller.listar(42);
+    await controller.listar(42, 'Bearer t');
     await controller.historial(42, convId, { limite: 20 });
-    await controller.enviar(42, convId, { contenido: 'hola' });
+    await controller.enviar(42, convId, { contenido: 'hola' }, 'Bearer t');
 
-    expect(service.listar).toHaveBeenCalledWith(42);
+    expect(service.listar).toHaveBeenCalledWith(42, 'Bearer t');
     expect(service.historial).toHaveBeenCalledWith(42, convId, { limite: 20 });
-    expect(service.enviarMensaje).toHaveBeenCalledWith(42, convId, 'hola');
+    expect(service.enviarMensaje).toHaveBeenCalledWith(42, convId, 'hola', 'Bearer t');
   });
 
   describe('validation', () => {

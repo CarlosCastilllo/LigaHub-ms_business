@@ -23,8 +23,11 @@ export class ChatController {
   constructor(private readonly chatService: ChatService) {}
 
   @Get()
-  listar(@CurrentUserId() userId: number) {
-    return this.chatService.listar(userId);
+  listar(
+    @CurrentUserId() userId: number,
+    @Headers('authorization') authorization: string | undefined,
+  ) {
+    return this.chatService.listar(userId, authorization);
   }
 
   /** 201 si la conversación es nueva; 200 si ya existía (CA-07). */
@@ -54,7 +57,8 @@ export class ChatController {
     @CurrentUserId() userId: number,
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: EnviarMensajeDto,
+    @Headers('authorization') authorization: string | undefined,
   ) {
-    return this.chatService.enviarMensaje(userId, id, dto.contenido);
+    return this.chatService.enviarMensaje(userId, id, dto.contenido, authorization);
   }
 }

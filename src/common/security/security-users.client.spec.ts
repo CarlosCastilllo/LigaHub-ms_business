@@ -135,4 +135,48 @@ describe('SecurityUsersClient', () => {
       );
     });
   });
+  describe('estadoDeCuentas (HU-GH-01, CA-18)', () => {
+    let postSpy: ReturnType<typeof jest.spyOn>;
+
+    beforeEach(() => {
+      postSpy = jest.spyOn(axios, 'post');
+    });
+
+    afterEach(() => {
+      postSpy.mockRestore();
+    });
+
+    it('asks for the ids once and treats unreported accounts as inactive', async () => {
+      postSpy.mockResolvedValue({ data: [{ id: 7, active: true }, { id: 9, active: false }] } as never);
+
+      const estados = await client.estadoDeCuentas([7, 9, 11, 7], 'Bearer t');
+
+      expect(postSpy).toHaveBeenCalledWith(
+        'http://security/api/internal/users/status',
+        { ids: [7, 9, 11] },
+        { headers: { Authorization: 'Bearer t' }, timeout: 5000 },
+      );
+      expect([...estados.entries()]).toEqual([
+        [7, true],
+        [9, false],
+        [11, false],
+      ]);
+    });
+
+    it('does not call ms-security without ids', async () => {
+      await expect(client.estadoDeCuentas([], 'Bearer t')).resolves.toEqual(new Map());
+      expect(postSpy).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      [401, UnauthorizedException],
+      [403, ForbiddenException],
+      [500, ServiceUnavailableException],
+      [undefined, ServiceUnavailableException],
+    ])('maps a %s response', async (status, expected) => {
+      postSpy.mockRejectedValue(httpError(status) as never);
+
+      await expect(client.estadoDeCuentas([7], 'Bearer t')).rejects.toBeInstanceOf(expected);
+    });
+  });
 });

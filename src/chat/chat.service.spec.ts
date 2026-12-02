@@ -1,6 +1,7 @@
 import { jest } from '@jest/globals';
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   NotFoundException,
   ServiceUnavailableException,
@@ -58,7 +59,9 @@ describe('ChatService (HU-GH-01)', () => {
   let securityUsers: {
     lookupByEmail: jest.Mock<SecurityUsersClient['lookupByEmail']>;
     findCurrentUser: jest.Mock<SecurityUsersClient['findCurrentUser']>;
+    estadoDeCuentas: jest.Mock<SecurityUsersClient['estadoDeCuentas']>;
   };
+  let cuentasInactivas: Set<number>;
   let publisher: { mensajeNuevo: jest.Mock<ChatEventsPublisher['mensajeNuevo']> };
   let perfilesService: PerfilesService;
   let service: ChatService;
@@ -105,9 +108,13 @@ describe('ChatService (HU-GH-01)', () => {
     mensajes = { find: jest.fn(), findOne: jest.fn() };
     mensajes.find.mockResolvedValue([]);
     mensajes.findOne.mockResolvedValue(null);
-    securityUsers = { lookupByEmail: jest.fn(), findCurrentUser: jest.fn() };
+    securityUsers = { lookupByEmail: jest.fn(), findCurrentUser: jest.fn(), estadoDeCuentas: jest.fn() };
     securityUsers.lookupByEmail.mockResolvedValue(dairo);
     securityUsers.findCurrentUser.mockResolvedValue(ana);
+    cuentasInactivas = new Set();
+    securityUsers.estadoDeCuentas.mockImplementation(
+      async (ids: number[]) => new Map(ids.map((id) => [id, !cuentasInactivas.has(id)])),
+    );
     publisher = { mensajeNuevo: jest.fn() };
 
     service = new ChatService(
@@ -142,6 +149,7 @@ describe('ChatService (HU-GH-01)', () => {
             nombre: 'Dairo Moreno',
             email: 'dairo@liga.test',
             perfiles: ['HINCHA', 'JUGADOR'],
+            disponible: true,
           },
           ultimo_mensaje: null,
         }),
@@ -232,7 +240,9 @@ describe('ChatService (HU-GH-01)', () => {
     beforeEach(() => conversaciones.findOne.mockResolvedValue(conversacion()));
 
     it('stores the trimmed text with sender and date and emits it to both participants (CA-08, CA-09, CA-10)', async () => {
-      const result = await service.enviarMensaje(ANA, convId, '  ¡Gran partido!  ');
+      const result = await service.enviarMensaje(ANA, convId, '  ¡Gran partido!  ', auth);
+
+      expect(securityUsers.estadoDeCuentas).toHaveBeenCalledWith([DAIRO], auth);
 
       expect(conversaciones.findOne).toHaveBeenCalledWith({
         where: [
@@ -270,6 +280,61 @@ describe('ChatService (HU-GH-01)', () => {
       );
       expect(manager.save).not.toHaveBeenCalled();
       expect(publisher.mensajeNuevo).not.toHaveBeenCalled();
+    });
+
+    describe('recipient that is no longer available (CA-18)', () => {
+      const bloqueo = new ConflictException(
+        'El destinatario no está disponible. La conversación se conserva, pero no puedes enviarle mensajes.',
+      );
+
+      it.each([
+        ['an inactive account', () => cuentasInactivas.add(DAIRO)],
+        ['a deleted account', () =>
+          securityUsers.estadoDeCuentas.mockResolvedValue(new Map([[DAIRO, false]]))],
+        ['no profile anymore', () => perfilesPorUsuario.set(DAIRO, perfiles(DAIRO, false, null))],
+        ['only an inactive jugador profile', () => perfilesPorUsuario.set(DAIRO, perfiles(DAIRO, false, false))],
+      ])('blocks the message to %s without storing or emitting it', async (_caso, preparar) => {
+        preparar();
+
+        await expect(service.enviarMensaje(ANA, convId, 'hola', auth)).rejects.toThrow(bloqueo);
+        expect(manager.save).not.toHaveBeenCalled();
+        expect(manager.update).not.toHaveBeenCalled();
+        expect(publisher.mensajeNuevo).not.toHaveBeenCalled();
+      });
+
+      it('allows writing again when the recipient becomes available (D-6)', async () => {
+        cuentasInactivas.add(DAIRO);
+        await expect(service.enviarMensaje(ANA, convId, 'hola', auth)).rejects.toThrow(bloqueo);
+
+        cuentasInactivas.delete(DAIRO);
+        await expect(service.enviarMensaje(ANA, convId, 'hola', auth)).resolves.toEqual(
+          expect.objectContaining({ contenido: 'hola' }),
+        );
+      });
+
+      it('keeps a hincha with an inactive jugador profile available', async () => {
+        perfilesPorUsuario.set(DAIRO, perfiles(DAIRO, true, false));
+
+        await expect(service.enviarMensaje(ANA, convId, 'hola', auth)).resolves.toBeDefined();
+      });
+
+      it('keeps the history readable for the sender (conversation preserved)', async () => {
+        cuentasInactivas.add(DAIRO);
+        mensajes.find.mockResolvedValue([]);
+
+        await expect(service.historial(ANA, convId, {})).resolves.toEqual([]);
+      });
+
+      it('propagates an unavailable security service', async () => {
+        securityUsers.estadoDeCuentas.mockRejectedValue(
+          new ServiceUnavailableException('Servicio de seguridad no disponible'),
+        );
+
+        await expect(service.enviarMensaje(ANA, convId, 'hola', auth)).rejects.toBeInstanceOf(
+          ServiceUnavailableException,
+        );
+        expect(manager.save).not.toHaveBeenCalled();
+      });
     });
 
     it('answers 404 to someone who is not a participant (CA-12)', async () => {
@@ -349,8 +414,12 @@ describe('ChatService (HU-GH-01)', () => {
           : null,
       );
 
-      const result = await service.listar(ANA);
+      cuentasInactivas.add(CARLA);
+      const result = await service.listar(ANA, auth);
 
+      expect(securityUsers.estadoDeCuentas).toHaveBeenCalledTimes(1);
+      expect(securityUsers.estadoDeCuentas).toHaveBeenCalledWith([DAIRO, CARLA], auth);
+      expect(result.map((c) => c.participante.disponible)).toEqual([true, false]);
       expect(conversaciones.find).toHaveBeenCalledWith({
         where: [{ usuario_menor_id: ANA }, { usuario_mayor_id: ANA }],
         order: { ultimo_mensaje_en: 'DESC', creada_en: 'DESC' },

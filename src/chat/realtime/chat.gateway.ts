@@ -114,10 +114,13 @@ export class ChatGateway
         `/chat/conversaciones/${dto.conversacion_id}/mensajes`,
         'POST',
       );
+      // Un 409 (destinatario no disponible, CA-18) vuelve en el ack sin
+      // desconectar: la conversación se conserva en solo lectura.
       const mensaje = await this.chatService.enviarMensaje(
         userId,
         dto.conversacion_id,
         dto.contenido,
+        `Bearer ${token}`,
       );
       return { ok: true, mensaje };
     } catch (error) {

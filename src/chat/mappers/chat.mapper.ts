@@ -33,12 +33,14 @@ export class ChatMapper {
     userId: number,
     perfilesDelOtro: TipoPerfil[],
     ultimo: Mensaje | null,
+    disponible: boolean,
   ): ConversacionResponseDto {
     return {
       id: conversacion.id,
       participante: {
         ...this.otroParticipante(conversacion, userId),
         perfiles: perfilesDelOtro,
+        disponible,
       },
       ultimo_mensaje: ultimo
         ? {

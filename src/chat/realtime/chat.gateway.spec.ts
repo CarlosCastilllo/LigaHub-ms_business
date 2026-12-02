@@ -1,6 +1,7 @@
 import { jest } from '@jest/globals';
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   NotFoundException,
   ServiceUnavailableException,
@@ -183,7 +184,7 @@ describe('ChatGateway (HU-GH-01, CA-08)', () => {
         `/chat/conversaciones/${convId}/mensajes`,
         'POST',
       );
-      expect(chatService.enviarMensaje).toHaveBeenCalledWith(42, convId, 'hola');
+      expect(chatService.enviarMensaje).toHaveBeenCalledWith(42, convId, 'hola', `Bearer ${token}`);
       expect(ack).toEqual({ ok: true, mensaje });
       gateway.handleDisconnect(socket as unknown as Socket);
     });
@@ -206,6 +207,12 @@ describe('ChatGateway (HU-GH-01, CA-08)', () => {
     it.each([
       [new BadRequestException('El mensaje no puede estar vacío'), 400],
       [new NotFoundException('La conversación no fue encontrada'), 404],
+      [
+        new ConflictException(
+          'El destinatario no está disponible. La conversación se conserva, pero no puedes enviarle mensajes.',
+        ),
+        409,
+      ],
     ])('returns the service error in the ack (%s)', async (error, status) => {
       const { socket } = await conectar();
       chatService.enviarMensaje.mockRejectedValue(error);

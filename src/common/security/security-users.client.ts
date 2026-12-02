@@ -110,6 +110,36 @@ export class SecurityUsersClient {
     }
   }
 
+  /**
+   * HU-GH-01 (CA-18): si cada cuenta sigue activa. Una cuenta que ms-security
+   * no informa (p. ej. eliminada) se considera inactiva.
+   */
+  async estadoDeCuentas(
+    userIds: number[],
+    authorization?: string,
+  ): Promise<Map<number, boolean>> {
+    const estados = new Map<number, boolean>(userIds.map((id) => [id, false]));
+    if (userIds.length === 0) return estados;
+    const securityBaseUrl = this.requireBaseUrl();
+    try {
+      const { data } = await axios.post<{ id: number; active: boolean }[]>(
+        `${securityBaseUrl}/api/internal/users/status`,
+        { ids: [...new Set(userIds)] },
+        {
+          headers: authorization ? { Authorization: authorization } : undefined,
+          timeout: 5000,
+        },
+      );
+      for (const { id, active } of data ?? []) {
+        if (estados.has(Number(id))) estados.set(Number(id), active === true);
+      }
+      return estados;
+    } catch (error) {
+      const status = axios.isAxiosError(error) ? error.response?.status : undefined;
+      throw this.translate(status, 'consultar el estado de las cuentas');
+    }
+  }
+
   /** HU-GH-01: nombre y correo del dueño del token (GET /api/auth/me). */
   async findCurrentUser(authorization?: string): Promise<SecurityAccount> {
     const securityBaseUrl = this.requireBaseUrl();
