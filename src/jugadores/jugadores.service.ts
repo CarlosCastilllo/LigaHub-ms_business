@@ -17,6 +17,7 @@ import { JugadorMapper } from './mappers/jugador.mapper';
 import { EquipoMapper } from '../equipos/mappers/equipo.mapper';
 import { HabilidadMapper } from '../habilidades/mappers/habilidad.mapper';
 import { PerfilJugadorDto } from './dto/perfil-jugador.dto';
+import { CreateMiJugadorDto } from './dto/create-mi-jugador.dto';
 
 const EDAD_MINIMA_JUGADOR = 14;
 
@@ -46,6 +47,50 @@ export class JugadoresService {
       }
       throw error;
     }
+  }
+
+  /**
+   * HU-GH-01 (CA-16): el usuario autenticado completa su perfil de jugador.
+   * El user_id sale del token y el perfil queda activo. No se consulta
+   * ms-security: el token validado por el guard prueba que la cuenta existe.
+   */
+  async createPropio(
+    userId: number,
+    dto: CreateMiJugadorDto,
+  ): Promise<JugadorResponseDto> {
+    this.assertFechaNacimientoValida(dto.fecha_nacimiento);
+    if (await this.resolverJugador(userId)) {
+      throw new ConflictException('Tu usuario ya está registrado como jugador');
+    }
+    try {
+      const saved = await this.jugadoresRepository.save(
+        JugadorMapper.toEntity({
+          user_id: userId,
+          fecha_nacimiento: dto.fecha_nacimiento,
+          nacionalidad: dto.nacionalidad,
+          activo: true,
+        }),
+      );
+      return JugadorMapper.toResponseDto(saved);
+    } catch (error) {
+      if (isDuplicateEntry(error)) {
+        throw new ConflictException('Tu usuario ya está registrado como jugador');
+      }
+      throw error;
+    }
+  }
+
+  async findMine(userId: number): Promise<JugadorResponseDto> {
+    const jugador = await this.resolverJugador(userId);
+    if (!jugador) {
+      throw new NotFoundException('Tu usuario todavía no es jugador');
+    }
+    return JugadorMapper.toResponseDto(jugador);
+  }
+
+  /** Perfil de jugador de la cuenta, o null si no lo tiene. */
+  resolverJugador(userId: number): Promise<Jugador | null> {
+    return this.jugadoresRepository.findOne({ where: { user_id: userId } });
   }
 
   async findAll(): Promise<JugadorResponseDto[]> {

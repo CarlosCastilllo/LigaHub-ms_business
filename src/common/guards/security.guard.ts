@@ -1,80 +1,26 @@
 import {
   CanActivate,
   ExecutionContext,
-  ForbiddenException,
   Injectable,
-  Logger,
-  ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
-import axios from 'axios';
 import { Request } from 'express';
-
-interface PermissionValidationResponse {
-  allowed: boolean;
-}
+import { SecurityPermissionsClient } from '../security/security-permissions.client';
 
 @Injectable()
 export class SecurityGuard implements CanActivate {
-  private readonly logger = new Logger(SecurityGuard.name);
-
-  constructor(private readonly configService: ConfigService) {}
+  constructor(private readonly permissions: SecurityPermissionsClient) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
+    // APP_GUARD también se aplica a los mensajes de los gateways WebSocket.
+    // El gateway del chat autentica la conexión y cada envío contra
+    // ms-security por su cuenta (HU-GH-01), así que aquí solo se valida HTTP.
+    if (context.getType() !== 'http') return true;
+
     const request = context.switchToHttp().getRequest<Request>();
     const token = this.extractBearerToken(request.headers.authorization);
-
-    const securityBaseUrl = this.configService.get<string>('MS_SECURITY');
-    if (!securityBaseUrl) {
-      this.logger.error('MS_SECURITY no esta configurada');
-      throw new ServiceUnavailableException(
-        'Servicio de seguridad no configurado',
-      );
-    }
-
-    try {
-      const response = await axios.post<PermissionValidationResponse>(
-        `${securityBaseUrl}/api/internal/security/permissions-validation`,
-        {
-          url: request.path,
-          method: request.method,
-        },
-        {
-          headers: { Authorization: `Bearer ${token}` },
-          timeout: 5000,
-        },
-      );
-
-      if (response.data.allowed === true) return true;
-
-      throw new ForbiddenException(
-        'No tiene permiso para acceder a este recurso',
-      );
-    } catch (error) {
-      if (error instanceof ForbiddenException) throw error;
-
-      if (axios.isAxiosError(error)) {
-        const status = error.response?.status;
-        this.logger.warn(
-          `Validacion de permisos rechazada: ${status ?? error.code ?? 'sin respuesta'}`,
-        );
-
-        if (status === 401) {
-          throw new UnauthorizedException('Token invalido o expirado');
-        }
-        if (status === 403) {
-          throw new ForbiddenException(
-            'No tiene permiso para acceder a este recurso',
-          );
-        }
-      }
-
-      this.logger.error('No fue posible consultar el servicio de seguridad');
-      throw new ServiceUnavailableException(
-        'Servicio de seguridad no disponible',
-      );
-    }
+    await this.permissions.assertAllowed(token, request.path, request.method);
+    return true;
   }
 
   private extractBearerToken(authorization?: string): string {

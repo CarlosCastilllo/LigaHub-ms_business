@@ -378,4 +378,60 @@ describe('JugadoresService', () => {
       );
     });
   });
+  describe('perfil propio (HU-GH-01, CA-16)', () => {
+    const userId = 42;
+    const propio = { fecha_nacimiento: '1986-10-08', nacionalidad: 'Colombiana' };
+
+    it('creates an active jugador for the session user without calling ms-security', async () => {
+      await expect(service.createPropio(userId, propio)).resolves.toEqual(
+        expect.objectContaining({ ...propio, user_id: userId, activo: true }),
+      );
+      expect(repository.findOne).toHaveBeenCalledWith({ where: { user_id: userId } });
+      expect(securityUsers.assertUserExists).not.toHaveBeenCalled();
+    });
+
+    it('rejects a second jugador profile for the same account', async () => {
+      repository.findOne.mockResolvedValue(jugador());
+
+      await expect(service.createPropio(userId, propio)).rejects.toThrow(
+        new ConflictException('Tu usuario ya está registrado como jugador'),
+      );
+      expect(repository.save).not.toHaveBeenCalled();
+    });
+
+    it('turns a concurrent duplicate insert into the same 409', async () => {
+      repository.save.mockRejectedValue(
+        new QueryFailedError('INSERT', [], { code: 'ER_DUP_ENTRY' } as never),
+      );
+
+      await expect(service.createPropio(userId, propio)).rejects.toThrow(
+        new ConflictException('Tu usuario ya está registrado como jugador'),
+      );
+    });
+
+    it('keeps the minimum age rule', async () => {
+      const recien = new Date();
+      recien.setFullYear(recien.getFullYear() - 10);
+
+      await expect(
+        service.createPropio(userId, {
+          ...propio,
+          fecha_nacimiento: recien.toISOString().slice(0, 10),
+        }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(repository.save).not.toHaveBeenCalled();
+    });
+
+    it('returns my jugador profile or a 404 when I do not have one', async () => {
+      repository.findOne.mockResolvedValueOnce(jugador());
+      await expect(service.findMine(7)).resolves.toEqual(
+        expect.objectContaining({ id: jugadorId, user_id: 7 }),
+      );
+
+      repository.findOne.mockResolvedValueOnce(null);
+      await expect(service.findMine(userId)).rejects.toThrow(
+        new NotFoundException('Tu usuario todavía no es jugador'),
+      );
+    });
+  });
 });

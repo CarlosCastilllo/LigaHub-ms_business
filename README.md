@@ -98,6 +98,7 @@ Se leen del archivo `.env` (no versionado). La plantilla es [`.env.example`](.en
 | `DB_PASS` | Sí | Contraseña de MySQL. |
 | `DB_NAME` | Sí | Nombre de la base de datos. |
 | `MS_SECURITY` | Sí | URL base de `ms_security`, por ejemplo `http://localhost:8181`. Sin ella todas las rutas responden `503`. |
+| `FRONTEND_ORIGIN` | No | Origen que puede abrir el WebSocket del chat (namespace `/chat`). Por defecto `http://localhost:3000`. La API REST sigue sin CORS. |
 
 ## Modelo de datos
 
@@ -441,9 +442,31 @@ POST /escenarios-torneo
 }
 ```
 
+## Perfiles y chat individual (HU-GH-01)
+
+Hincha (`Aficionado`) y jugador (`Jugador`) son **perfiles opcionales de una misma cuenta** de `ms_security`, enlazados por `user_id`. No hay herencia: una persona puede tener los dos perfiles sin duplicar la cuenta.
+
+| Método | Ruta | Descripción |
+|---|---|---|
+| `GET` | `/perfiles/me` | Perfiles de la cuenta de la sesión: `{user_id, aficionado, jugador}` (cada uno o `null`). |
+| `GET` / `POST` | `/jugadores/me` | Mi perfil de jugador. El `POST` recibe `{fecha_nacimiento, nacionalidad}`; el `user_id` sale del token y el perfil queda activo. Edad mínima 14; `409` si ya es jugador. |
+| `GET` | `/chat/conversaciones` | Mis conversaciones, la de actividad más reciente primero. |
+| `POST` | `/chat/conversaciones` | `{email}` del destinatario: `201` si la conversación es nueva, `200` si ya existía. `404` "El destinatario no está disponible" si la cuenta no existe, está inactiva o no es hincha ni jugador activo. |
+| `GET` | `/chat/conversaciones/:id/mensajes?antes=&limite=` | Historial ascendente, paginado hacia atrás (50 por defecto, máximo 100). `404` si no participas. |
+| `POST` | `/chat/conversaciones/:id/mensajes` | `{contenido}` (1 a 1000 caracteres, sin vacíos). Respaldo REST; el frontend envía por WebSocket. |
+
+Para buscar el correo, negocio llama a `POST {MS_SECURITY}/api/internal/users/lookup` con el token del usuario.
+
+**Tiempo real**: Socket.IO en el namespace `/chat` del mismo puerto.
+- El cliente envía el JWT en `auth.token`. La conexión se valida contra `ms_security` (`permissions-validation` con `GET /chat/conversaciones`) y exige perfil de hincha o jugador activo.
+- Evento `mensaje:enviar` `{conversacion_id, contenido}` con ack `{ok, mensaje}` o `{ok:false, status, message}`. Cada envío se revalida (`POST /chat/conversaciones/{id}/mensajes`).
+- El servidor emite `mensaje:nuevo` a las salas `usuario:{id}` de ambos participantes y `chat:error` antes de cerrar una conexión rechazada. La conexión se cierra al expirar el token.
+
+**Tablas** (migración `1794180000022-CreateChat`): `conversaciones` (par de `user_id` normalizado menor < mayor con índice único `UQ_conversaciones_usuarios`) y `mensajes` (FK a la conversación, remitente, contenido y `enviado_en`).
+
 ## Seguridad
 
-`SecurityGuard` ([src/common/guards/security.guard.ts](src/common/guards/security.guard.ts)) está registrado como guard **global**, así que protege todas las rutas, incluidas las que se agreguen en el futuro.
+`SecurityGuard` ([src/common/guards/security.guard.ts](src/common/guards/security.guard.ts)) está registrado como guard **global**, así que protege todas las rutas HTTP, incluidas las que se agreguen en el futuro. Los mensajes WebSocket los autentica el propio gateway del chat (el guard deja pasar los contextos que no son HTTP).
 
 En cada petición:
 

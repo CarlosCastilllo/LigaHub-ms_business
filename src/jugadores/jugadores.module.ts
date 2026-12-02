@@ -4,10 +4,12 @@ import { SecurityUsersClient } from '../common/security/security-users.client';
 import { Jugador } from './entities/jugador.entity';
 import { JugadoresController } from './jugadores.controller';
 import { JugadoresService } from './jugadores.service';
+import { MiJugadorController } from './mi-jugador/mi-jugador.controller';
 
 @Module({
   imports: [TypeOrmModule.forFeature([Jugador])],
-  controllers: [JugadoresController],
+  // MiJugadorController va primero: /jugadores/me antes que /jugadores/:id.
+  controllers: [MiJugadorController, JugadoresController],
   providers: [JugadoresService, SecurityUsersClient],
   exports: [JugadoresService],
 })

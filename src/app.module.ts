@@ -6,7 +6,9 @@ import { AficionadosModule } from './aficionados/aficionados.module';
 import { AnotacionesModule } from './anotaciones/anotaciones.module';
 import { ApuestasModule } from './apuestas/apuestas.module';
 import { BoletasModule } from './boletas/boletas.module';
+import { ChatModule } from './chat/chat.module';
 import { SecurityGuard } from './common/guards/security.guard';
+import { SecurityPermissionsClient } from './common/security/security-permissions.client';
 import { EscenariosModule } from './escenarios/escenarios.module';
 import { EscenariosTorneoModule } from './escenarios-torneo/escenarios-torneo.module';
 import { FasesModule } from './fases/fases.module';
@@ -15,6 +17,7 @@ import { LocalidadesModule } from './localidades/localidades.module';
 import { MetodosPagoModule } from './metodos-pago/metodos-pago.module';
 import { MetodosPagoAficionadoModule } from './metodos-pago-aficionado/metodos-pago-aficionado.module';
 import { PartidosModule } from './partidos/partidos.module';
+import { PerfilesModule } from './perfiles/perfiles.module';
 import { PelotasModule } from './pelotas/pelotas.module';
 import { JugadoresModule } from './jugadores/jugadores.module';
 import { PosicionesEspacialesModule } from './posiciones-espaciales/posiciones-espaciales.module';
@@ -67,8 +70,11 @@ import { TorneosModule } from './torneos/torneos.module';
     HabilidadJugadorModule,
     DeportesModule,
     EquiposDeportesModule,
+    PerfilesModule,
+    ChatModule,
   ],
   providers: [
+    SecurityPermissionsClient,
     {
       provide: APP_GUARD,
       useClass: SecurityGuard,

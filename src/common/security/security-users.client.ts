@@ -14,6 +14,13 @@ export interface SecurityUserContact {
   name: string;
 }
 
+/** Cuenta de ms-security con su id (HU-GH-01). */
+export interface SecurityAccount {
+  id: number;
+  name: string;
+  email: string;
+}
+
 // Consulta usuarios de ms-security; Business no accede a su base de datos.
 @Injectable()
 export class SecurityUsersClient {
@@ -76,5 +83,69 @@ export class SecurityUsersClient {
       );
       throw new ServiceUnavailableException('Servicio de seguridad no disponible');
     }
+  }
+  /**
+   * HU-GH-01: cuenta activa con ese correo, o null si no existe o está
+   * inactiva (404). Los demás errores se traducen a 401/403/503.
+   */
+  async lookupByEmail(
+    email: string,
+    authorization?: string,
+  ): Promise<SecurityAccount | null> {
+    const securityBaseUrl = this.requireBaseUrl();
+    try {
+      const { data } = await axios.post<SecurityAccount>(
+        `${securityBaseUrl}/api/internal/users/lookup`,
+        { email },
+        {
+          headers: authorization ? { Authorization: authorization } : undefined,
+          timeout: 5000,
+        },
+      );
+      return { id: Number(data.id), name: data.name, email: data.email };
+    } catch (error) {
+      const status = axios.isAxiosError(error) ? error.response?.status : undefined;
+      if (status === 404) return null;
+      throw this.translate(status, 'buscar el destinatario');
+    }
+  }
+
+  /** HU-GH-01: nombre y correo del dueño del token (GET /api/auth/me). */
+  async findCurrentUser(authorization?: string): Promise<SecurityAccount> {
+    const securityBaseUrl = this.requireBaseUrl();
+    try {
+      const { data } = await axios.get<SecurityAccount>(
+        `${securityBaseUrl}/api/auth/me`,
+        {
+          headers: authorization ? { Authorization: authorization } : undefined,
+          timeout: 5000,
+        },
+      );
+      return { id: Number(data.id), name: data.name, email: data.email };
+    } catch (error) {
+      const status = axios.isAxiosError(error) ? error.response?.status : undefined;
+      throw this.translate(status, 'consultar el usuario de la sesión');
+    }
+  }
+
+  private requireBaseUrl(): string {
+    const securityBaseUrl = this.configService.get<string>('MS_SECURITY');
+    if (!securityBaseUrl) {
+      throw new ServiceUnavailableException('Servicio de seguridad no configurado');
+    }
+    return securityBaseUrl;
+  }
+
+  private translate(status: number | undefined, accion: string): Error {
+    if (status === 401) {
+      return new UnauthorizedException('Token invalido o expirado');
+    }
+    if (status === 403) {
+      return new ForbiddenException('No tiene permiso para acceder a este recurso');
+    }
+    this.logger.error(
+      `No fue posible ${accion}: ${status ?? 'sin respuesta'}`,
+    );
+    return new ServiceUnavailableException('Servicio de seguridad no disponible');
   }
 }
