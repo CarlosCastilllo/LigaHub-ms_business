@@ -4,14 +4,15 @@ import {
   ConflictException,
   NotFoundException,
 } from '@nestjs/common';
-import { EntityManager, Not, Repository } from 'typeorm';
+import { EntityManager, Not, QueryFailedError, Repository } from 'typeorm';
+import { EstadoPago, Pago } from '../pagos/entities/pago.entity';
 import { Aficionado } from '../aficionados/entities/aficionado.entity';
 import { CUOTAS_POR_PRONOSTICO } from '../apuestas/cuotas';
 import { Equipo } from '../equipos/entities/equipo.entity';
 import { Escenario } from '../escenarios/entities/escenario.entity';
 import { Localidad } from '../localidades/entities/localidad.entity';
 import { EstadoPartido, Partido } from '../partidos/entities/partido.entity';
-import { BoletasService } from './boletas.service';
+import { BoletasService, MINUTOS_RESERVA_PAGO } from './boletas.service';
 import { CreateBoletaDto } from './dto/create-boleta.dto';
 import { Boleta, EstadoBoleta } from './entities/boleta.entity';
 
@@ -430,5 +431,118 @@ describe('BoletasService', () => {
     await expect(service.findOne(boletaId)).rejects.toBeInstanceOf(
       NotFoundException,
     );
+  });
+
+  it('answers 409 when deleting a boleta that has an ePayco payment', async () => {
+    boletasRepository.findOne.mockResolvedValue(boleta());
+    boletasRepository.remove.mockRejectedValue(
+      new QueryFailedError('DELETE', [], {
+        code: 'ER_ROW_IS_REFERENCED_2',
+      } as unknown as Error),
+    );
+
+    await expect(service.remove(boletaId)).rejects.toBeInstanceOf(
+      ConflictException,
+    );
+  });
+
+  describe('reserva con pago en ePayco (HU-GE-04)', () => {
+    const conVenta = (overrides: Partial<Partido> = {}) =>
+      Object.assign(partido(), { venta_habilitada: true }, overrides);
+
+    beforeEach(() => {
+      aficionadosRepository.findOne.mockResolvedValue(aficionado());
+      localidadesRepository.findOne.mockResolvedValue(localidad());
+    });
+
+    it('reserves the seat with a PENDIENTE_PAGO boleta and a PENDIENTE payment', async () => {
+      partidosRepository.findOne.mockResolvedValue(conVenta());
+
+      const antes = Date.now();
+      const { boleta: reservada, pago } = await service.reservarParaPago(
+        aficionadoId,
+        partidoId,
+        localidadId,
+      );
+
+      expect(manager.findOne).toHaveBeenCalledWith(Localidad, {
+        where: { id: localidadId },
+        lock: { mode: 'pessimistic_write' },
+      });
+      expect(reservada).toMatchObject({
+        estado: EstadoBoleta.PENDIENTE_PAGO,
+        precio: 45000,
+      });
+      expect(pago).toBeInstanceOf(Pago);
+      expect(pago).toMatchObject({
+        estado: EstadoPago.PENDIENTE,
+        monto: 45000,
+        moneda: 'COP',
+        boleta: reservada,
+      });
+      expect(pago.fecha_vencimiento.getTime()).toBeGreaterThanOrEqual(
+        antes + MINUTOS_RESERVA_PAGO * 60 * 1000,
+      );
+    });
+
+    it('rejects a partido without the sale enabled', async () => {
+      partidosRepository.findOne.mockResolvedValue(
+        conVenta({ venta_habilitada: false }),
+      );
+
+      await expect(
+        service.reservarParaPago(aficionadoId, partidoId, localidadId),
+      ).rejects.toThrow('La venta de boletos no está habilitada para este partido');
+      expect(boletasRepository.manager.transaction).not.toHaveBeenCalled();
+    });
+
+    it('rejects a partido that is not programado', async () => {
+      partidosRepository.findOne.mockResolvedValue(
+        conVenta({ estado: EstadoPartido.FINALIZADO }),
+      );
+
+      await expect(
+        service.reservarParaPago(aficionadoId, partidoId, localidadId),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    });
+
+    it('rejects a partido without escenario', async () => {
+      partidosRepository.findOne.mockResolvedValue(
+        conVenta({ escenario: null, escenario_id: null }),
+      );
+
+      await expect(
+        service.reservarParaPago(aficionadoId, partidoId, localidadId),
+      ).rejects.toThrow('no tiene escenario asignado');
+    });
+
+    it('rejects a localidad of another escenario', async () => {
+      partidosRepository.findOne.mockResolvedValue(conVenta());
+      localidadesRepository.findOne.mockResolvedValue(
+        localidad(otroEscenarioId),
+      );
+
+      await expect(
+        service.reservarParaPago(aficionadoId, partidoId, localidadId),
+      ).rejects.toThrow('no pertenece al escenario');
+    });
+
+    it('rejects with 409 when the localidad is full (pending reservations count)', async () => {
+      partidosRepository.findOne.mockResolvedValue(conVenta());
+      manager.count.mockResolvedValue(2);
+
+      await expect(
+        service.reservarParaPago(aficionadoId, partidoId, localidadId),
+      ).rejects.toBeInstanceOf(ConflictException);
+      expect(manager.save).not.toHaveBeenCalled();
+    });
+
+    it('returns 404 when the fan does not exist', async () => {
+      aficionadosRepository.findOne.mockResolvedValue(null);
+
+      await expect(
+        service.reservarParaPago(aficionadoId, partidoId, localidadId),
+      ).rejects.toBeInstanceOf(NotFoundException);
+    });
   });
 });

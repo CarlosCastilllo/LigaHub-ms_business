@@ -574,6 +574,46 @@ describe('PartidosService', () => {
       expect(result.escenario_id).toBeNull();
     });
 
+    // HU-GE-04: venta de boletas habilitada por el administrador.
+    it('habilita la venta de boletos de un partido con escenario', async () => {
+      partidosRepository.findOne.mockResolvedValue(partido());
+
+      const result = await service.update(partidoId, { venta_habilitada: true });
+
+      expect(result.venta_habilitada).toBe(true);
+    });
+
+    it('no habilita la venta de boletos sin escenario', async () => {
+      partidosRepository.findOne.mockResolvedValue(
+        partido({ escenario: null, escenario_id: null }),
+      );
+
+      await expect(
+        service.update(partidoId, { venta_habilitada: true }),
+      ).rejects.toThrow('debe tener un escenario asignado');
+      expect(partidosRepository.save).not.toHaveBeenCalled();
+    });
+
+    it('no quita el escenario mientras la venta esté habilitada', async () => {
+      partidosRepository.findOne.mockResolvedValue(
+        partido({ venta_habilitada: true }),
+      );
+
+      await expect(
+        service.update(partidoId, { escenario_id: null }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    });
+
+    it('no registra un partido con venta habilitada y sin escenario', async () => {
+      await expect(
+        service.create({
+          ...createDto,
+          escenario_id: undefined,
+          venta_habilitada: true,
+        }),
+      ).rejects.toThrow('debe tener un escenario asignado');
+    });
+
     it('no cambia el escenario si ya hay boletas vendidas', async () => {
       const item = partido();
       item.boletas = [Object.assign(new Boleta(), { id: 'boleta' })];

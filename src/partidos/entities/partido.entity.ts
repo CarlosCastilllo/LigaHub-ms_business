@@ -39,6 +39,10 @@ export class Partido {
   })
   estado!: EstadoPartido;
 
+  // HU-GE-04: el aficionado solo puede comprar boletas si está habilitada.
+  @Column({ type: 'boolean', default: false })
+  venta_habilitada!: boolean;
+
   @ManyToOne(() => Equipo, (equipo) => equipo.partidos_locales, {
     cascade: false,
     nullable: false,

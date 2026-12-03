@@ -9,6 +9,8 @@ export class PartidoResponseDto {
   id!: string;
   fecha_hora!: Date;
   estado!: EstadoPartido;
+  // HU-GE-04: si el aficionado puede comprar boletas para este partido.
+  venta_habilitada!: boolean;
   equipo_local_id!: string;
   equipo_visitante_id!: string;
   // Nombres para mostrar el detalle sin consultas adicionales.

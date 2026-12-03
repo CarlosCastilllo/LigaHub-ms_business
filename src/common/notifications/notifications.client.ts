@@ -39,6 +39,19 @@ export interface ResumenCorreo extends MarcadorCorreo {
   escenario: string | null;
 }
 
+// HU-GE-04: datos de la boleta pagada para el correo de confirmación.
+export interface BoletaPagadaCorreo {
+  codigo: string;
+  equipo_local: string;
+  equipo_visitante: string;
+  // ISO 8601; el servicio de correo lo muestra en hora de Colombia.
+  fecha_hora: string;
+  escenario: string;
+  localidad: string;
+  precio: number;
+  ref_payco: string;
+}
+
 // Cliente de ms-notificaciones (Flask + Gmail). Autentica con X-Service-Key.
 // El resultado distingue las entregas confirmadas de los fallos del transporte.
 @Injectable()
@@ -92,6 +105,19 @@ export class NotificationsClient {
       { destinatarios, partido, goles },
       'del resumen del partido',
     );
+  }
+
+  // HU-GE-04: confirmación de la compra cuando ePayco aprueba el pago.
+  async enviarBoletaPagada(
+    destinatario: DestinatarioCorreo,
+    boleta: BoletaPagadaCorreo,
+  ): Promise<boolean> {
+    const enviados = await this.enviar(
+      '/api/boletas/confirmacion',
+      { destinatario, boleta },
+      'de la boleta pagada',
+    );
+    return enviados === 1;
   }
 
   private async enviar(

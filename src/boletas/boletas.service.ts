@@ -5,11 +5,14 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { EntityManager, Not, Repository } from 'typeorm';
+import { EntityManager, Repository } from 'typeorm';
 import { Aficionado } from '../aficionados/entities/aficionado.entity';
 import { CUOTAS_POR_PRONOSTICO } from '../apuestas/cuotas';
+import { isReferencedRow } from '../common/database/is-referenced-row';
 import { Localidad } from '../localidades/entities/localidad.entity';
+import { EstadoPago, Pago } from '../pagos/entities/pago.entity';
 import { EstadoPartido, Partido } from '../partidos/entities/partido.entity';
+import { assertCupoDisponible } from './cupo';
 import { BoletaResponseDto } from './dto/boleta-response.dto';
 import { CreateBoletaDto } from './dto/create-boleta.dto';
 import {
@@ -35,6 +38,15 @@ const MI_BOLETA_RELATIONS = {
 export interface CrearBoletaOpciones {
   /** Ruta del aficionado: solo se venden boletas de partidos programados. */
   soloPartidosProgramados?: boolean;
+}
+
+/** HU-GE-04: tiempo que la boleta reserva el cupo mientras se paga. */
+export const MINUTOS_RESERVA_PAGO = 30;
+
+export interface ReservaPago {
+  boleta: Boleta;
+  pago: Pago;
+  aficionado: Aficionado;
 }
 
 @Injectable()
@@ -79,6 +91,68 @@ export class BoletasService {
     return BoletaMapper.toResponseDto(saved);
   }
 
+  /**
+   * HU-GE-04: el aficionado compra una boleta. Se valida todo lo de la HU,
+   * y en una misma transacción (con la localidad bloqueada) se reserva el
+   * cupo con una boleta PENDIENTE_PAGO y se crea su pago PENDIENTE. La
+   * boleta solo pasa a ACTIVA cuando ePayco confirma el pago.
+   */
+  async reservarParaPago(
+    aficionadoId: string,
+    partidoId: string,
+    localidadId: string,
+  ): Promise<ReservaPago> {
+    const aficionado = await this.findAficionado(aficionadoId);
+    const partido = await this.partidosRepository.findOne({
+      where: { id: partidoId },
+      relations: {
+        escenario: true,
+        equipo_local: true,
+        equipo_visitante: true,
+      },
+    });
+    if (!partido) {
+      throw new NotFoundException('El partido no fue encontrado');
+    }
+    if (partido.estado !== EstadoPartido.PROGRAMADO) {
+      throw new BadRequestException(
+        'Solo se venden boletos para partidos programados',
+      );
+    }
+    if (!partido.venta_habilitada) {
+      throw new BadRequestException(
+        'La venta de boletos no está habilitada para este partido',
+      );
+    }
+    const localidad = await this.findLocalidad(localidadId);
+    this.assertLocalidadDelEscenario(partido, localidad);
+
+    return this.boletasRepository.manager.transaction(async (manager) => {
+      await this.assertCupo(manager, partido.id, localidad.id);
+      const boleta = await manager.save(
+        Object.assign(new Boleta(), {
+          precio: localidad.precio,
+          estado: EstadoBoleta.PENDIENTE_PAGO,
+          aficionado,
+          partido,
+          localidad,
+        }),
+      );
+      const pago = await manager.save(
+        Object.assign(new Pago(), {
+          boleta,
+          monto: localidad.precio,
+          moneda: 'COP',
+          estado: EstadoPago.PENDIENTE,
+          fecha_vencimiento: new Date(
+            Date.now() + MINUTOS_RESERVA_PAGO * 60 * 1000,
+          ),
+        }),
+      );
+      return { boleta, pago, aficionado };
+    });
+  }
+
   async findAll(): Promise<BoletaResponseDto[]> {
     const boletas = await this.boletasRepository.find({
       relations: BOLETA_RELATIONS,
@@ -114,7 +188,8 @@ export class BoletasService {
   /**
    * Partidos programados con las localidades de su escenario, el cupo
    * disponible de cada una y la tabla de cuotas (HU-C). No expone datos de
-   * aficionados.
+   * aficionados. `venta_habilitada` indica si se pueden comprar boletas
+   * (HU-GE-04); los demás siguen disponibles para apostar.
    */
   async partidosDisponibles(): Promise<PartidoDisponibleDto[]> {
     const partidos = await this.partidosRepository.find({
@@ -172,38 +247,31 @@ export class BoletasService {
 
   async remove(id: string): Promise<{ message: string }> {
     const boleta = await this.findBoleta(id);
-    await this.boletasRepository.remove(boleta);
+    try {
+      await this.boletasRepository.remove(boleta);
+    } catch (error) {
+      if (isReferencedRow(error)) {
+        throw new ConflictException(
+          'La boleta tiene un pago registrado en ePayco; anúlala en lugar de eliminarla',
+        );
+      }
+      throw error;
+    }
     return { message: 'La boleta se eliminó correctamente' };
   }
 
-  // Bloquea la localidad y cuenta las boletas no anuladas del partido en
-  // ella; si ya no queda cupo responde 409.
-  private async assertCupo(
+  private assertCupo(
     manager: EntityManager,
     partidoId: string,
     localidadId: string,
     excluirBoletaId?: string,
   ): Promise<void> {
-    const localidad = await manager.findOne(Localidad, {
-      where: { id: localidadId },
-      lock: { mode: 'pessimistic_write' },
-    });
-    if (!localidad) {
-      throw new NotFoundException('La localidad no fue encontrada');
-    }
-    const vendidas = await manager.count(Boleta, {
-      where: {
-        partido: { id: partidoId },
-        localidad: { id: localidadId },
-        estado: Not(EstadoBoleta.ANULADA),
-        ...(excluirBoletaId ? { id: Not(excluirBoletaId) } : {}),
-      },
-    });
-    if (vendidas >= localidad.capacidad) {
-      throw new ConflictException(
-        `La localidad "${localidad.nombre}" está agotada para este partido`,
-      );
-    }
+    return assertCupoDisponible(
+      manager,
+      partidoId,
+      localidadId,
+      excluirBoletaId,
+    );
   }
 
   // Boletas no anuladas agrupadas por partido y localidad, en una consulta.

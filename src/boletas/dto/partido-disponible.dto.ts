@@ -16,6 +16,8 @@ export class LocalidadDisponibleDto {
 
 /** Partido programado que el aficionado puede elegir (HU-C). */
 export class PartidoDisponibleDto extends PartidoResumenDto {
+  /** HU-GE-04: solo se venden boletas si el administrador la habilitó. */
+  venta_habilitada!: boolean;
   escenario_id!: string | null;
   escenario_nombre!: string | null;
   /** Vacío si el partido aún no tiene escenario: no se venden boletas. */
@@ -45,6 +47,7 @@ export function toPartidoDisponible(
       ),
     }));
   return Object.assign(toPartidoResumen(partido), {
+    venta_habilitada: partido.venta_habilitada === true,
     escenario_id: partido.escenario?.id ?? null,
     escenario_nombre: partido.escenario?.nombre ?? null,
     localidades,

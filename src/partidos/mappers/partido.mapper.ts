@@ -21,6 +21,7 @@ export class PartidoMapper {
     return Object.assign(new Partido(), {
       fecha_hora: new Date(dto.fecha_hora),
       estado: dto.estado ?? EstadoPartido.PROGRAMADO,
+      venta_habilitada: dto.venta_habilitada ?? false,
       equipo_local: equipoLocal,
       equipo_visitante: equipoVisitante,
       fase,
@@ -34,6 +35,9 @@ export class PartidoMapper {
       entity.fecha_hora = new Date(dto.fecha_hora);
     }
     if (dto.estado !== undefined) entity.estado = dto.estado;
+    if (dto.venta_habilitada !== undefined) {
+      entity.venta_habilitada = dto.venta_habilitada;
+    }
     return entity;
   }
 
@@ -42,6 +46,7 @@ export class PartidoMapper {
       id: entity.id,
       fecha_hora: entity.fecha_hora,
       estado: entity.estado,
+      venta_habilitada: entity.venta_habilitada === true,
       equipo_local_id: entity.equipo_local?.id ?? entity.equipo_local_id,
       equipo_visitante_id:
         entity.equipo_visitante?.id ?? entity.equipo_visitante_id,

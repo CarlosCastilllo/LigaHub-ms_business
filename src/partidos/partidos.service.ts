@@ -80,15 +80,15 @@ export class PartidosService {
       : null;
     await this.assertFaseFinalConCupo(fase);
 
-    const saved = await this.partidosRepository.save(
-      PartidoMapper.toEntity(
-        dto,
-        escenario,
-        equipoLocal,
-        equipoVisitante,
-        fase,
-      ),
+    const entity = PartidoMapper.toEntity(
+      dto,
+      escenario,
+      equipoLocal,
+      equipoVisitante,
+      fase,
     );
+    this.assertVentaConEscenario(entity);
+    const saved = await this.partidosRepository.save(entity);
 
     // El correo no bloquea ni hace fallar el registro del partido.
     this.notificaciones
@@ -173,9 +173,9 @@ export class PartidosService {
 
     await this.aplicarEscenario(partido, dto, cambiaFase);
 
-    const saved = await this.partidosRepository.save(
-      PartidoMapper.mergeEntity(partido, dto),
-    );
+    PartidoMapper.mergeEntity(partido, dto);
+    this.assertVentaConEscenario(partido);
+    const saved = await this.partidosRepository.save(partido);
 
     // El correo no bloquea ni hace fallar la actualización del partido.
     if (finaliza) {
@@ -268,6 +268,20 @@ export class PartidosService {
 
   // Asigna, cambia o quita el escenario; si cambia la fase se revalida contra
   // el torneo nuevo. Con boletas vendidas el escenario ya no se puede cambiar.
+  // HU-GE-04: no se venden boletas de un partido sin escenario.
+  private assertVentaConEscenario(partido: Partido): void {
+    if (!partido.venta_habilitada) return;
+    const escenarioId =
+      partido.escenario === undefined
+        ? partido.escenario_id
+        : (partido.escenario?.id ?? null);
+    if (!escenarioId) {
+      throw new BadRequestException(
+        'Para habilitar la venta de boletos el partido debe tener un escenario asignado',
+      );
+    }
+  }
+
   private async aplicarEscenario(
     partido: Partido,
     dto: UpdatePartidoDto,

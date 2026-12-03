@@ -16,6 +16,7 @@ import { InscripcionesModule } from './inscripciones/inscripciones.module';
 import { LocalidadesModule } from './localidades/localidades.module';
 import { MetodosPagoModule } from './metodos-pago/metodos-pago.module';
 import { MetodosPagoAficionadoModule } from './metodos-pago-aficionado/metodos-pago-aficionado.module';
+import { PagosModule } from './pagos/pagos.module';
 import { PartidosModule } from './partidos/partidos.module';
 import { PerfilesModule } from './perfiles/perfiles.module';
 import { PelotasModule } from './pelotas/pelotas.module';
@@ -56,6 +57,7 @@ import { TorneosModule } from './torneos/torneos.module';
     PartidosModule,
     AficionadosModule,
     BoletasModule,
+    PagosModule,
     ApuestasModule,
     MetodosPagoModule,
     MetodosPagoAficionadoModule,

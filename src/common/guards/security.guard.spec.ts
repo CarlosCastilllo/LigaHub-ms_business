@@ -6,7 +6,9 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { Reflector } from '@nestjs/core';
 import axios, { AxiosError, AxiosHeaders } from 'axios';
+import { Public } from '../security/public.decorator';
 import { SecurityPermissionsClient } from '../security/security-permissions.client';
 import { SecurityGuard } from './security.guard';
 
@@ -27,9 +29,23 @@ const httpError = (status?: number) =>
       : undefined,
   );
 
-const httpContext = (authorization?: string): ExecutionContext =>
+class RutaProtegida {
+  handler() {}
+}
+
+@Public()
+class RutaPublica {
+  handler() {}
+}
+
+const httpContext = (
+  authorization?: string,
+  controller: new () => { handler: () => void } = RutaProtegida,
+): ExecutionContext =>
   ({
     getType: () => 'http',
+    getHandler: () => controller.prototype.handler,
+    getClass: () => controller,
     switchToHttp: () => ({
       getRequest: () => ({
         headers: authorization ? { authorization } : {},
@@ -42,7 +58,10 @@ const httpContext = (authorization?: string): ExecutionContext =>
 describe('SecurityGuard', () => {
   let msSecurity: string | undefined;
   const config = { get: () => msSecurity } as unknown as ConfigService;
-  const guard = new SecurityGuard(new SecurityPermissionsClient(config));
+  const guard = new SecurityGuard(
+    new SecurityPermissionsClient(config),
+    new Reflector(),
+  );
   let postSpy: ReturnType<typeof jest.spyOn>;
 
   beforeEach(() => {
@@ -102,6 +121,13 @@ describe('SecurityGuard', () => {
     await expect(guard.canActivate(httpContext('Bearer t'))).rejects.toBeInstanceOf(
       ServiceUnavailableException,
     );
+  });
+
+  it('lets @Public routes (ePayco webhook) through without a token', async () => {
+    await expect(
+      guard.canActivate(httpContext(undefined, RutaPublica)),
+    ).resolves.toBe(true);
+    expect(postSpy).not.toHaveBeenCalled();
   });
 
   it('leaves WebSocket contexts to the chat gateway', async () => {

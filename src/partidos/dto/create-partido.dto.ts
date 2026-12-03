@@ -1,4 +1,5 @@
 import {
+  IsBoolean,
   IsDateString,
   IsEnum,
   IsOptional,
@@ -30,4 +31,9 @@ export class CreatePartidoDto {
 
   @IsUUID(undefined, { message: 'La fase no es válida' })
   fase_id!: string;
+
+  // HU-GE-04: habilita la venta de boletas (requiere escenario asignado).
+  @IsOptional()
+  @IsBoolean({ message: 'La venta de boletas debe ser verdadero o falso' })
+  venta_habilitada?: boolean;
 }

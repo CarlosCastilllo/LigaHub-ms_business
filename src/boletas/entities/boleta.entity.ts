@@ -14,6 +14,8 @@ import {
 import type { Relation } from 'typeorm';
 
 export enum EstadoBoleta {
+  // HU-GE-04: reserva el cupo mientras ePayco confirma el pago.
+  PENDIENTE_PAGO = 'PENDIENTE_PAGO',
   ACTIVA = 'ACTIVA',
   USADA = 'USADA',
   ANULADA = 'ANULADA',
