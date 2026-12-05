@@ -92,13 +92,48 @@ describe('MetodosPagoService', () => {
     expect(result.activo).toBe(false);
   });
 
-  it('lists metodos with their registrations loaded', async () => {
-    metodosRepository.find.mockResolvedValue([metodoPago()]);
+  it('lists metodos ordered by nombre with how many aficionados use them', async () => {
+    const item = metodoPago();
+    item.metodos_pago_aficionado = [
+      Object.assign(new MetodoPagoAficionado(), { id: 'mpa-1' }),
+      Object.assign(new MetodoPagoAficionado(), { id: 'mpa-2' }),
+    ];
+    metodosRepository.find.mockResolvedValue([item]);
 
-    await expect(service.findAll()).resolves.toHaveLength(1);
+    await expect(service.findAll()).resolves.toEqual([
+      {
+        id: metodoId,
+        nombre: 'Nequi',
+        tipo: TipoMetodoPago.BILLETERA_DIGITAL,
+        activo: true,
+        total_registros: 2,
+      },
+    ]);
     expect(metodosRepository.find).toHaveBeenCalledWith({
       relations: { metodos_pago_aficionado: true },
+      order: { nombre: 'ASC' },
     });
+  });
+
+  it('HU-GC-10: does not change the tipo of a metodo aficionados already use', async () => {
+    const item = metodoPago();
+    item.metodos_pago_aficionado = [
+      Object.assign(new MetodoPagoAficionado(), { id: 'mpa' }),
+    ];
+    mockTabla(item);
+
+    await expect(
+      service.update(metodoId, { tipo: TipoMetodoPago.PSE }),
+    ).rejects.toThrow('No se puede cambiar el tipo');
+    expect(metodosRepository.save).not.toHaveBeenCalled();
+  });
+
+  it('changes the tipo of a metodo nobody uses', async () => {
+    mockTabla(metodoPago());
+
+    await expect(
+      service.update(metodoId, { tipo: TipoMetodoPago.PSE }),
+    ).resolves.toEqual(expect.objectContaining({ tipo: TipoMetodoPago.PSE }));
   });
 
   it('removes a metodo nobody has registered', async () => {

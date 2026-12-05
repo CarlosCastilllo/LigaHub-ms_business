@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { Aficionado } from '../aficionados/entities/aficionado.entity';
+import { ApuestasModule } from '../apuestas/apuestas.module';
 import { NotificationsClient } from '../common/notifications/notifications.client';
 import { SecurityUsersClient } from '../common/security/security-users.client';
 import { Escenario } from '../escenarios/entities/escenario.entity';
@@ -24,6 +25,8 @@ import { PartidosService } from './partidos.service';
       EscenarioTorneo,
       Aficionado,
     ]),
+    // HU-GC-11: liquidación de apuestas al finalizar o cancelar el partido.
+    ApuestasModule,
   ],
   controllers: [PartidosController],
   providers: [

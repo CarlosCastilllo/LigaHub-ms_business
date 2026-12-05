@@ -1,4 +1,3 @@
-import { MetodoPagoAficionadoResponseDto } from '../../metodos-pago-aficionado/dto/metodo-pago-aficionado-response.dto';
 import { TipoMetodoPago } from '../entities/metodo-pago.entity';
 
 export class MetodoPagoResponseDto {
@@ -6,5 +5,9 @@ export class MetodoPagoResponseDto {
   nombre!: string;
   tipo!: TipoMetodoPago;
   activo!: boolean;
-  metodos_pago_aficionado?: MetodoPagoAficionadoResponseDto[];
+  /**
+   * HU-GC-10: cuántos registros de aficionados lo usan. Si es mayor que 0 no
+   * se puede eliminar ni cambiar de tipo, solo desactivar.
+   */
+  total_registros!: number;
 }

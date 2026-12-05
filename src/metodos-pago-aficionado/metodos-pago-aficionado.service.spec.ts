@@ -220,6 +220,31 @@ describe('MetodosPagoAficionadoService', () => {
     expect(result.estado).toBe(EstadoMetodoPagoAficionado.INACTIVO);
   });
 
+  it('HU-GC-10: does not reactivate a registration whose catalog metodo was deactivated', async () => {
+    const item = Object.assign(registro(), {
+      estado: EstadoMetodoPagoAficionado.INACTIVO,
+      metodo_pago: metodoPago(false),
+    });
+    mpaRepository.findOne.mockResolvedValue(item);
+
+    await expect(
+      service.update(mpaId, { estado: EstadoMetodoPagoAficionado.ACTIVO }),
+    ).rejects.toThrow('"Visa" ya no está disponible');
+    expect(mpaRepository.save).not.toHaveBeenCalled();
+  });
+
+  it('reactivates a registration whose catalog metodo is active', async () => {
+    mpaRepository.findOne.mockResolvedValue(
+      Object.assign(registro(), { estado: EstadoMetodoPagoAficionado.INACTIVO }),
+    );
+
+    await expect(
+      service.update(mpaId, { estado: EstadoMetodoPagoAficionado.ACTIVO }),
+    ).resolves.toEqual(
+      expect.objectContaining({ estado: EstadoMetodoPagoAficionado.ACTIVO }),
+    );
+  });
+
   it('does not remove a registration used to pay apuestas', async () => {
     const item = registro();
     item.apuestas = [Object.assign(new Apuesta(), { id: 'apuesta' })];
@@ -245,6 +270,61 @@ describe('MetodosPagoAficionadoService', () => {
     await expect(service.findOne(mpaId)).rejects.toBeInstanceOf(
       NotFoundException,
     );
+  });
+
+  describe('referencia según el tipo de método de pago', () => {
+    function metodoDeTipo(tipo: TipoMetodoPago): MetodoPago {
+      return Object.assign(metodoPago(), { tipo });
+    }
+
+    async function crear(tipo: TipoMetodoPago, referencia: string) {
+      aficionadosRepository.findOne.mockResolvedValue(aficionado());
+      metodosPagoRepository.findOne.mockResolvedValue(metodoDeTipo(tipo));
+      return service.create({ ...createDto, referencia });
+    }
+
+    it.each([
+      [TipoMetodoPago.TARJETA_CREDITO, '**** 4242'],
+      [TipoMetodoPago.TARJETA_DEBITO, '****4242'],
+      [TipoMetodoPago.PSE, 'Bancolombia ***123'],
+      [TipoMetodoPago.BILLETERA_DIGITAL, 'Nequi ***1234'],
+      [TipoMetodoPago.EFECTIVO, ''],
+    ])('acepta %s con referencia "%s"', async (tipo, referencia) => {
+      await expect(crear(tipo, referencia)).resolves.toEqual(
+        expect.objectContaining({ referencia }),
+      );
+    });
+
+    it.each([
+      [TipoMetodoPago.TARJETA_CREDITO, ''],
+      [TipoMetodoPago.TARJETA_CREDITO, 'Visa ***4242'],
+      [TipoMetodoPago.TARJETA_DEBITO, '**** 42'],
+      [TipoMetodoPago.PSE, '   '],
+      [TipoMetodoPago.BILLETERA_DIGITAL, ''],
+    ])('rechaza %s con referencia "%s"', async (tipo, referencia) => {
+      await expect(crear(tipo, referencia)).rejects.toBeInstanceOf(
+        BadRequestException,
+      );
+      expect(mpaRepository.save).not.toHaveBeenCalled();
+    });
+
+    it('valida la nueva referencia al actualizar según el tipo del registro', async () => {
+      mpaRepository.findOne.mockResolvedValue(registro());
+
+      await expect(
+        service.update(mpaId, { referencia: 'Visa 4242' }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(mpaRepository.save).not.toHaveBeenCalled();
+    });
+
+    it('no revalida la referencia si la actualización no la cambia', async () => {
+      const item = Object.assign(registro(), { referencia: 'dato antiguo' });
+      mpaRepository.findOne.mockResolvedValue(item);
+
+      await expect(
+        service.update(mpaId, { predeterminado: false }),
+      ).resolves.toEqual(expect.objectContaining({ referencia: 'dato antiguo' }));
+    });
   });
 
   describe('CreateMetodoPagoAficionadoDto.referencia', () => {

@@ -24,6 +24,7 @@ import { CreatePartidoDto } from './dto/create-partido.dto';
 import { EstadoPartido, Partido } from './entities/partido.entity';
 import { PartidoMapper } from './mappers/partido.mapper';
 import { PartidoNotificacionesService } from './partido-notificaciones.service';
+import { ApuestasLiquidacionService } from '../apuestas/apuestas-liquidacion.service';
 import { PartidosService } from './partidos.service';
 
 describe('PartidosService', () => {
@@ -48,6 +49,10 @@ describe('PartidosService', () => {
   let notificaciones: {
     notificarNuevoPartido: jest.Mock<any>;
     notificarResumen: jest.Mock<any>;
+  };
+  let liquidacion: {
+    liquidarPartido: jest.Mock<any>;
+    anularPartido: jest.Mock<any>;
   };
 
   const escenarioId = '550e8400-e29b-41d4-a716-446655440010';
@@ -142,6 +147,10 @@ describe('PartidosService', () => {
       notificarNuevoPartido: jest.fn<any>().mockResolvedValue(0),
       notificarResumen: jest.fn<any>().mockResolvedValue(0),
     };
+    liquidacion = {
+      liquidarPartido: jest.fn<any>().mockResolvedValue({}),
+      anularPartido: jest.fn<any>().mockResolvedValue({}),
+    };
 
     escenariosRepository.findOne.mockResolvedValue(escenario());
     equiposRepository.findOne.mockImplementation(async ({ where }) =>
@@ -167,6 +176,7 @@ describe('PartidosService', () => {
       inscripcionesRepository as unknown as Repository<Inscripcion>,
       escenariosTorneoRepository as unknown as Repository<EscenarioTorneo>,
       notificaciones as unknown as PartidoNotificacionesService,
+      liquidacion as unknown as ApuestasLiquidacionService,
     );
   });
 
@@ -482,6 +492,51 @@ describe('PartidosService', () => {
         partidoId,
         'Bearer token',
       );
+    });
+
+    it('HU-GC-11: al finalizar el partido liquida sus apuestas', async () => {
+      partidosRepository.findOne.mockResolvedValue(
+        partido({ estado: EstadoPartido.EN_JUEGO }),
+      );
+
+      await service.update(partidoId, { estado: EstadoPartido.FINALIZADO });
+
+      expect(liquidacion.liquidarPartido).toHaveBeenCalledWith(partidoId);
+      expect(liquidacion.anularPartido).not.toHaveBeenCalled();
+    });
+
+    it('HU-GC-11: al cancelar el partido anula sus apuestas', async () => {
+      partidosRepository.findOne.mockResolvedValue(partido());
+
+      const result = await service.update(partidoId, {
+        estado: EstadoPartido.CANCELADO,
+      });
+
+      expect(result.estado).toBe(EstadoPartido.CANCELADO);
+      expect(liquidacion.anularPartido).toHaveBeenCalledWith(partidoId);
+      expect(liquidacion.liquidarPartido).not.toHaveBeenCalled();
+    });
+
+    it('HU-GC-11: un fallo al liquidar no revierte el cambio de estado', async () => {
+      partidosRepository.findOne.mockResolvedValue(
+        partido({ estado: EstadoPartido.EN_JUEGO }),
+      );
+      liquidacion.liquidarPartido.mockRejectedValue(new Error('caído'));
+
+      await expect(
+        service.update(partidoId, { estado: EstadoPartido.FINALIZADO }),
+      ).resolves.toEqual(
+        expect.objectContaining({ estado: EstadoPartido.FINALIZADO }),
+      );
+    });
+
+    it('HU-GC-11: otros cambios de estado no liquidan apuestas', async () => {
+      partidosRepository.findOne.mockResolvedValue(partido());
+
+      await service.update(partidoId, { estado: EstadoPartido.EN_JUEGO });
+
+      expect(liquidacion.liquidarPartido).not.toHaveBeenCalled();
+      expect(liquidacion.anularPartido).not.toHaveBeenCalled();
     });
 
     it('no falla si el envío del resumen falla', async () => {

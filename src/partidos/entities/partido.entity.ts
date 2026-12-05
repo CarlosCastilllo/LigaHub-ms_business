@@ -1,4 +1,5 @@
 import { Anotacion } from '../../anotaciones/entities/anotacion.entity';
+import { decimalToNumber } from '../../common/transformers/decimal.transformer';
 import { Apuesta } from '../../apuestas/entities/apuesta.entity';
 import { Boleta } from '../../boletas/entities/boleta.entity';
 import { Escenario } from '../../escenarios/entities/escenario.entity';
@@ -42,6 +43,39 @@ export class Partido {
   // HU-GE-04: el aficionado solo puede comprar boletas si está habilitada.
   @Column({ type: 'boolean', default: false })
   venta_habilitada!: boolean;
+
+  // HU-GC-11: el aficionado solo puede apostar si el administrador abrió las
+  // apuestas del partido. Las cuotas se fijan al habilitarlas y cada apuesta
+  // copia la suya al registrarse.
+  @Column({ type: 'boolean', default: false })
+  apuestas_habilitadas!: boolean;
+
+  @Column({
+    type: 'decimal',
+    precision: 6,
+    scale: 2,
+    nullable: true,
+    transformer: decimalToNumber,
+  })
+  cuota_local!: number | null;
+
+  @Column({
+    type: 'decimal',
+    precision: 6,
+    scale: 2,
+    nullable: true,
+    transformer: decimalToNumber,
+  })
+  cuota_empate!: number | null;
+
+  @Column({
+    type: 'decimal',
+    precision: 6,
+    scale: 2,
+    nullable: true,
+    transformer: decimalToNumber,
+  })
+  cuota_visitante!: number | null;
 
   @ManyToOne(() => Equipo, (equipo) => equipo.partidos_locales, {
     cascade: false,

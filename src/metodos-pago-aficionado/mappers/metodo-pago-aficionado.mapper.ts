@@ -14,7 +14,7 @@ export class MetodoPagoAficionadoMapper {
     metodoPago: MetodoPagoAficionado['metodo_pago'],
   ): MetodoPagoAficionado {
     return Object.assign(new MetodoPagoAficionado(), {
-      referencia: dto.referencia,
+      referencia: dto.referencia.trim(),
       predeterminado: dto.predeterminado ?? false,
       estado: dto.estado ?? EstadoMetodoPagoAficionado.ACTIVO,
       aficionado,
@@ -26,7 +26,7 @@ export class MetodoPagoAficionadoMapper {
     entity: MetodoPagoAficionado,
     dto: UpdateMetodoPagoAficionadoDto,
   ): MetodoPagoAficionado {
-    if (dto.referencia !== undefined) entity.referencia = dto.referencia;
+    if (dto.referencia !== undefined) entity.referencia = dto.referencia.trim();
     if (dto.predeterminado !== undefined) {
       entity.predeterminado = dto.predeterminado;
     }

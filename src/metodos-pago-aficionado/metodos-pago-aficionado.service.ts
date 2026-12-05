@@ -11,8 +11,12 @@ import { MetodoPago } from '../metodos-pago/entities/metodo-pago.entity';
 import { CreateMetodoPagoAficionadoDto } from './dto/create-metodo-pago-aficionado.dto';
 import { MetodoPagoAficionadoResponseDto } from './dto/metodo-pago-aficionado-response.dto';
 import { UpdateMetodoPagoAficionadoDto } from './dto/update-metodo-pago-aficionado.dto';
-import { MetodoPagoAficionado } from './entities/metodo-pago-aficionado.entity';
+import {
+  EstadoMetodoPagoAficionado,
+  MetodoPagoAficionado,
+} from './entities/metodo-pago-aficionado.entity';
 import { MetodoPagoAficionadoMapper } from './mappers/metodo-pago-aficionado.mapper';
+import { validarReferenciaPorTipo } from './referencia-por-tipo';
 
 const MI_METODO_RELATIONS = {
   metodo_pago: true,
@@ -40,6 +44,7 @@ export class MetodosPagoAficionadoService {
   ): Promise<MetodoPagoAficionadoResponseDto> {
     const aficionado = await this.findAficionado(dto.aficionado_id);
     const metodoPago = await this.findMetodoPagoActivo(dto.metodo_pago_id);
+    this.assertReferenciaValida(metodoPago, dto.referencia);
     if (dto.predeterminado) {
       await this.desmarcarPredeterminados(aficionado.id);
     }
@@ -92,6 +97,19 @@ export class MetodosPagoAficionadoService {
     dto: UpdateMetodoPagoAficionadoDto,
   ): Promise<MetodoPagoAficionadoResponseDto> {
     const registro = await this.findMpa(id);
+    if (dto.referencia !== undefined) {
+      this.assertReferenciaValida(registro.metodo_pago, dto.referencia);
+    }
+    // No se reactiva un registro cuyo método el administrador desactivó.
+    if (
+      dto.estado === EstadoMetodoPagoAficionado.ACTIVO &&
+      registro.estado !== EstadoMetodoPagoAficionado.ACTIVO &&
+      registro.metodo_pago?.activo === false
+    ) {
+      throw new BadRequestException(
+        `El método de pago "${registro.metodo_pago.nombre}" ya no está disponible`,
+      );
+    }
     if (dto.predeterminado) {
       await this.desmarcarPredeterminados(
         registro.aficionado?.id ?? registro.aficionado_id,
@@ -114,6 +132,12 @@ export class MetodosPagoAficionadoService {
     }
     await this.mpaRepository.remove(registro);
     return { message: 'El método de pago del aficionado se eliminó correctamente' };
+  }
+
+  // Los datos obligatorios de la referencia dependen del tipo de metodo de pago.
+  private assertReferenciaValida(metodoPago: MetodoPago, referencia?: string): void {
+    const error = validarReferenciaPorTipo(metodoPago.tipo, referencia);
+    if (error) throw new BadRequestException(error);
   }
 
   // Un aficionado solo puede tener un metodo de pago predeterminado.

@@ -1,5 +1,6 @@
 import { Escenario } from '../../escenarios/entities/escenario.entity';
 import { AnotacionMapper } from '../../anotaciones/mappers/anotacion.mapper';
+import { cuotasDelPartido } from '../../apuestas/cuotas';
 import { ApuestaMapper } from '../../apuestas/mappers/apuesta.mapper';
 import { BoletaMapper } from '../../boletas/mappers/boleta.mapper';
 import { PelotaMapper } from '../../pelotas/mappers/pelota.mapper';
@@ -47,6 +48,8 @@ export class PartidoMapper {
       fecha_hora: entity.fecha_hora,
       estado: entity.estado,
       venta_habilitada: entity.venta_habilitada === true,
+      apuestas_habilitadas: entity.apuestas_habilitadas === true,
+      cuotas: cuotasDelPartido(entity),
       equipo_local_id: entity.equipo_local?.id ?? entity.equipo_local_id,
       equipo_visitante_id:
         entity.equipo_visitante?.id ?? entity.equipo_visitante_id,

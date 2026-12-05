@@ -1,4 +1,3 @@
-import { MetodoPagoAficionadoMapper } from '../../metodos-pago-aficionado/mappers/metodo-pago-aficionado.mapper';
 import { CreateMetodoPagoDto } from '../dto/create-metodo-pago.dto';
 import { MetodoPagoResponseDto } from '../dto/metodo-pago-response.dto';
 import { UpdateMetodoPagoDto } from '../dto/update-metodo-pago.dto';
@@ -29,11 +28,7 @@ export class MetodoPagoMapper {
       nombre: entity.nombre,
       tipo: entity.tipo,
       activo: entity.activo,
-      metodos_pago_aficionado: entity.metodos_pago_aficionado
-        ? MetodoPagoAficionadoMapper.toResponseDtoList(
-            entity.metodos_pago_aficionado,
-          )
-        : undefined,
+      total_registros: entity.metodos_pago_aficionado?.length ?? 0,
     };
   }
 

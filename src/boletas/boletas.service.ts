@@ -7,7 +7,6 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { EntityManager, Repository } from 'typeorm';
 import { Aficionado } from '../aficionados/entities/aficionado.entity';
-import { CUOTAS_POR_PRONOSTICO } from '../apuestas/cuotas';
 import { isReferencedRow } from '../common/database/is-referenced-row';
 import { Localidad } from '../localidades/entities/localidad.entity';
 import { EstadoPago, Pago } from '../pagos/entities/pago.entity';
@@ -187,9 +186,9 @@ export class BoletasService {
 
   /**
    * Partidos programados con las localidades de su escenario, el cupo
-   * disponible de cada una y la tabla de cuotas (HU-C). No expone datos de
-   * aficionados. `venta_habilitada` indica si se pueden comprar boletas
-   * (HU-GE-04); los demás siguen disponibles para apostar.
+   * disponible de cada una (HU-C). No expone datos de aficionados.
+   * `venta_habilitada` indica si se pueden comprar boletas (HU-GE-04). Los
+   * partidos abiertos a apuestas tienen su propio listado (HU-GC-11).
    */
   async partidosDisponibles(): Promise<PartidoDisponibleDto[]> {
     const partidos = await this.partidosRepository.find({
@@ -203,7 +202,7 @@ export class BoletasService {
     });
     const vendidas = await this.contarVendidas(partidos.map((p) => p.id));
     return partidos.map((partido) =>
-      toPartidoDisponible(partido, vendidas, CUOTAS_POR_PRONOSTICO),
+      toPartidoDisponible(partido, vendidas),
     );
   }
 

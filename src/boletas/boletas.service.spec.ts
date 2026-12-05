@@ -7,7 +7,6 @@ import {
 import { EntityManager, Not, QueryFailedError, Repository } from 'typeorm';
 import { EstadoPago, Pago } from '../pagos/entities/pago.entity';
 import { Aficionado } from '../aficionados/entities/aficionado.entity';
-import { CUOTAS_POR_PRONOSTICO } from '../apuestas/cuotas';
 import { Equipo } from '../equipos/entities/equipo.entity';
 import { Escenario } from '../escenarios/entities/escenario.entity';
 import { Localidad } from '../localidades/entities/localidad.entity';
@@ -299,7 +298,7 @@ describe('BoletasService', () => {
     );
   });
 
-  it('lists programmed partidos with the remaining seats and the cuotas', async () => {
+  it('lists programmed partidos with the remaining seats', async () => {
     const conLocalidades = Object.assign(partido(), {
       fecha_hora: new Date('2026-12-01T20:00:00Z'),
       equipo_local: Object.assign(new Equipo(), { nombre: 'Tigres' }),
@@ -341,7 +340,6 @@ describe('BoletasService', () => {
         equipo_local_nombre: 'Tigres',
         equipo_visitante_nombre: 'Leones',
         escenario_nombre: 'Estadio',
-        cuotas: CUOTAS_POR_PRONOSTICO,
       }),
     );
     expect(disponible.localidades).toEqual([

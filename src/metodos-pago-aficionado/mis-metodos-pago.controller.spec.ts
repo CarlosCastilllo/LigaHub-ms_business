@@ -99,6 +99,8 @@ describe('MisMetodosPagoController', () => {
       metodo_pago_id: metodoPagoId,
       metodo_pago_nombre: 'Visa',
       metodo_pago_tipo: TipoMetodoPago.TARJETA_CREDITO,
+      // HU-GC-10: el administrador desactivó Visa en el catálogo.
+      metodo_pago_activo: false,
       tiene_apuestas: true,
     }]);
     expect(service.findByAficionado).toHaveBeenCalledWith(aficionadoId);

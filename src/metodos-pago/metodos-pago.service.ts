@@ -31,6 +31,7 @@ export class MetodosPagoService {
   async findAll(): Promise<MetodoPagoResponseDto[]> {
     const metodos = await this.metodosPagoRepository.find({
       relations: METODO_PAGO_RELATIONS,
+      order: { nombre: 'ASC' },
     });
     return MetodoPagoMapper.toResponseDtoList(metodos);
   }
@@ -45,6 +46,17 @@ export class MetodosPagoService {
   ): Promise<MetodoPagoResponseDto> {
     const metodo = await this.findMetodoPago(id);
     if (dto.nombre !== undefined) await this.assertNombreUnico(dto.nombre, id);
+    // Los datos obligatorios de la referencia dependen del tipo: si ya hay
+    // aficionados con este método, cambiarlo invalidaría sus referencias.
+    if (
+      dto.tipo !== undefined &&
+      dto.tipo !== metodo.tipo &&
+      metodo.metodos_pago_aficionado?.length
+    ) {
+      throw new ConflictException(
+        `No se puede cambiar el tipo de "${metodo.nombre}": ya lo usan aficionados`,
+      );
+    }
     const saved = await this.metodosPagoRepository.save(
       MetodoPagoMapper.mergeEntity(metodo, dto),
     );

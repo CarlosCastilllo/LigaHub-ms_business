@@ -1,7 +1,6 @@
 import {
   IsBoolean,
   IsEnum,
-  IsNotEmpty,
   IsOptional,
   IsString,
   IsUUID,
@@ -13,12 +12,13 @@ import { EstadoMetodoPagoAficionado } from '../entities/metodo-pago-aficionado.e
 export class CreateMetodoPagoAficionadoDto {
   // Solo una referencia enmascarada (p. ej. "**** 4242" o "***-***-4567").
   // Se rechazan 5 o mas digitos seguidos para no guardar numeros completos.
+  // Puede ir vacia: si es obligatoria o no depende del tipo de metodo de pago
+  // (ver validarReferenciaPorTipo en el servicio).
   @IsString()
-  @IsNotEmpty()
-  @MaxLength(30)
-  @Matches(/^(?!.*\d{5}).+$/, {
+  @MaxLength(30, { message: 'La referencia debe tener máximo 30 caracteres' })
+  @Matches(/^(?!.*\d{5}).*$/, {
     message:
-      'referencia must be masked: no more than 4 consecutive digits (e.g. "**** 4242")',
+      'La referencia debe estar enmascarada: máximo 4 dígitos seguidos (p. ej. "**** 4242")',
   })
   referencia!: string;
 

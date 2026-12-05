@@ -52,6 +52,34 @@ export interface BoletaPagadaCorreo {
   ref_payco: string;
 }
 
+// HU-GC-11: datos de la apuesta registrada.
+export interface ApuestaRegistradaCorreo {
+  codigo: string;
+  equipo_local: string;
+  equipo_visitante: string;
+  // ISO 8601; el servicio de correo lo muestra en hora de Colombia.
+  fecha_hora: string;
+  seleccion: string;
+  monto: number;
+  cuota: number;
+  ganancia_potencial: number;
+  metodo_pago: string;
+}
+
+// HU-GC-11: resultado de la liquidación de la apuesta.
+export interface ApuestaLiquidadaCorreo {
+  codigo: string;
+  equipo_local: string;
+  equipo_visitante: string;
+  seleccion: string;
+  monto: number;
+  cuota: number;
+  estado: 'GANADA' | 'PERDIDA' | 'ANULADA';
+  valor_liquidado: number;
+  motivo: string | null;
+  marcador: string | null;
+}
+
 // Cliente de ms-notificaciones (Flask + Gmail). Autentica con X-Service-Key.
 // El resultado distingue las entregas confirmadas de los fallos del transporte.
 @Injectable()
@@ -116,6 +144,32 @@ export class NotificationsClient {
       '/api/boletas/confirmacion',
       { destinatario, boleta },
       'de la boleta pagada',
+    );
+    return enviados === 1;
+  }
+
+  // HU-GC-11: confirmación de la apuesta registrada.
+  async enviarApuestaRegistrada(
+    destinatario: DestinatarioCorreo,
+    apuesta: ApuestaRegistradaCorreo,
+  ): Promise<boolean> {
+    const enviados = await this.enviar(
+      '/api/apuestas/registrada',
+      { destinatario, apuesta },
+      'de la apuesta registrada',
+    );
+    return enviados === 1;
+  }
+
+  // HU-GC-11: aviso de la apuesta liquidada (ganada, perdida o anulada).
+  async enviarApuestaLiquidada(
+    destinatario: DestinatarioCorreo,
+    apuesta: ApuestaLiquidadaCorreo,
+  ): Promise<boolean> {
+    const enviados = await this.enviar(
+      '/api/apuestas/liquidada',
+      { destinatario, apuesta },
+      'de la apuesta liquidada',
     );
     return enviados === 1;
   }

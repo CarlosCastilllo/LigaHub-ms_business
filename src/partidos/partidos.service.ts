@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
+import { ApuestasLiquidacionService } from '../apuestas/apuestas-liquidacion.service';
 import { Escenario } from '../escenarios/entities/escenario.entity';
 import {
   EscenarioTorneo,
@@ -62,6 +63,7 @@ export class PartidosService {
     @InjectRepository(EscenarioTorneo)
     private readonly escenariosTorneoRepository: Repository<EscenarioTorneo>,
     private readonly notificaciones: PartidoNotificacionesService,
+    private readonly liquidacion: ApuestasLiquidacionService,
   ) {}
 
   async create(
@@ -144,6 +146,8 @@ export class PartidosService {
     const finaliza =
       partido.estado === EstadoPartido.EN_JUEGO &&
       dto.estado === EstadoPartido.FINALIZADO;
+    // HU-GC-11: un partido cancelado anula sus apuestas pendientes.
+    const seCancela = dto.estado === EstadoPartido.CANCELADO;
 
     const localId = dto.equipo_local_id ?? partido.equipo_local_id;
     const visitanteId = dto.equipo_visitante_id ?? partido.equipo_visitante_id;
@@ -177,6 +181,12 @@ export class PartidosService {
     this.assertVentaConEscenario(partido);
     const saved = await this.partidosRepository.save(partido);
 
+    // HU-GC-11: al finalizar se liquidan las apuestas con el resultado
+    // oficial; al cancelar se anulan.
+    if (finaliza || seCancela) {
+      await this.liquidarApuestas(saved.id, finaliza);
+    }
+
     // El correo no bloquea ni hace fallar la actualización del partido.
     if (finaliza) {
       this.notificaciones
@@ -188,7 +198,25 @@ export class PartidosService {
         );
     }
 
-    return PartidoMapper.toResponseDto(saved);
+    return PartidoMapper.toResponseDto(
+      finaliza || seCancela ? await this.findPartido(saved.id) : saved,
+    );
+  }
+
+  // Un fallo aquí no revierte el cambio de estado: el administrador puede
+  // reintentar con POST /partidos/:id/apuestas/liquidacion.
+  private async liquidarApuestas(
+    partidoId: string,
+    finaliza: boolean,
+  ): Promise<void> {
+    try {
+      if (finaliza) await this.liquidacion.liquidarPartido(partidoId);
+      else await this.liquidacion.anularPartido(partidoId);
+    } catch (error) {
+      this.logger.error(
+        `No fue posible liquidar las apuestas del partido ${partidoId}: ${String(error)}`,
+      );
+    }
   }
 
   async remove(id: string): Promise<{ message: string }> {

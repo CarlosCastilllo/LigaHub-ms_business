@@ -1,4 +1,3 @@
-import type { PronosticoApuesta } from '../../apuestas/entities/apuesta.entity';
 import type { Partido } from '../../partidos/entities/partido.entity';
 import {
   PartidoResumenDto,
@@ -22,7 +21,6 @@ export class PartidoDisponibleDto extends PartidoResumenDto {
   escenario_nombre!: string | null;
   /** Vacío si el partido aún no tiene escenario: no se venden boletas. */
   localidades!: LocalidadDisponibleDto[];
-  cuotas!: Readonly<Record<PronosticoApuesta, number>>;
 }
 
 /**
@@ -31,7 +29,6 @@ export class PartidoDisponibleDto extends PartidoResumenDto {
 export function toPartidoDisponible(
   partido: Partido,
   vendidas: Map<string, number>,
-  cuotas: Readonly<Record<PronosticoApuesta, number>>,
 ): PartidoDisponibleDto {
   const localidades = [...(partido.escenario?.localidades ?? [])]
     .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'))
@@ -51,6 +48,5 @@ export function toPartidoDisponible(
     escenario_id: partido.escenario?.id ?? null,
     escenario_nombre: partido.escenario?.nombre ?? null,
     localidades,
-    cuotas,
   });
 }

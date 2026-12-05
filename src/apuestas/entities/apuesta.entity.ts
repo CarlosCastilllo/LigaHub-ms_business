@@ -26,6 +26,12 @@ export enum EstadoApuesta {
   ANULADA = 'ANULADA',
 }
 
+// HU-GC-11: por qué quedó anulada una apuesta.
+export enum MotivoAnulacionApuesta {
+  CANCELADA_POR_AFICIONADO = 'CANCELADA_POR_AFICIONADO',
+  PARTIDO_CANCELADO = 'PARTIDO_CANCELADO',
+}
+
 // Entidad intermedia de la N:N Aficionado <-> Partido (apuestas).
 @Entity('apuestas')
 export class Apuesta {
@@ -60,6 +66,23 @@ export class Apuesta {
     default: EstadoApuesta.PENDIENTE,
   })
   estado!: EstadoApuesta;
+
+  // HU-GC-11: valor pagado (ganada: monto x cuota; perdida: 0) o devuelto
+  // (anulada: monto). Null mientras la apuesta está pendiente.
+  @Column({
+    type: 'decimal',
+    precision: 12,
+    scale: 2,
+    nullable: true,
+    transformer: decimalToNumber,
+  })
+  valor_liquidado!: number | null;
+
+  @Column({ type: 'datetime', nullable: true })
+  fecha_liquidacion!: Date | null;
+
+  @Column({ type: 'enum', enum: MotivoAnulacionApuesta, nullable: true })
+  motivo_anulacion!: MotivoAnulacionApuesta | null;
 
   @ManyToOne(() => Aficionado, (aficionado) => aficionado.apuestas, {
     cascade: false,
