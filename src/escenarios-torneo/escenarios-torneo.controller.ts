@@ -28,6 +28,16 @@ export class EscenariosTorneoController {
     return this.escenariosTorneoService.getCountByTorneo(torneoId);
   }
 
+  @Get('torneo/:torneoId')
+  findByTorneo(@Param('torneoId', ParseUUIDPipe) torneoId: string) {
+    return this.escenariosTorneoService.findByTorneo(torneoId);
+  }
+
+  @Get('escenario/:escenarioId')
+  findByEscenario(@Param('escenarioId', ParseUUIDPipe) escenarioId: string) {
+    return this.escenariosTorneoService.findByEscenario(escenarioId);
+  }
+
   @Get()
   findAll() {
     return this.escenariosTorneoService.findAll();

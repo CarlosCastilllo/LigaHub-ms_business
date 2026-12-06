@@ -1,5 +1,6 @@
 import { Pelota } from '../../pelotas/entities/pelota.entity';
 import { Jugador } from '../../jugadores/entities/jugador.entity';
+import { Partido } from '../../partidos/entities/partido.entity';
 import {
   Column,
   Entity,
@@ -45,4 +46,15 @@ export class PosicionEspacial {
 
   @RelationId((posicion: PosicionEspacial) => posicion.pelota)
   pelota_id?: string | null;
+
+  @ManyToOne(() => Partido, {
+    cascade: false,
+    nullable: true,
+    onDelete: 'NO ACTION',
+  })
+  @JoinColumn({ name: 'partido_id' })
+  partido?: Relation<Partido> | null;
+
+  @RelationId((posicion: PosicionEspacial) => posicion.partido)
+  partido_id?: string | null;
 }

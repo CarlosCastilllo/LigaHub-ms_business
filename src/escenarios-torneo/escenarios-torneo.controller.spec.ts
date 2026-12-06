@@ -29,6 +29,8 @@ describe('EscenariosTorneoController', () => {
     findOne: jest.fn().mockResolvedValue(asignacion),
     update: jest.fn().mockResolvedValue(asignacion),
     remove: jest.fn().mockResolvedValue({ message: 'Assignment deleted' }),
+    findByTorneo: jest.fn().mockResolvedValue([asignacion]),
+    findByEscenario: jest.fn().mockResolvedValue([asignacion]),
     getCountByTorneo: jest
       .fn()
       .mockResolvedValue({ torneo_id: torneoId, total_escenarios: 1 }),
@@ -85,5 +87,11 @@ describe('EscenariosTorneoController', () => {
       .get(`/escenarios-torneo/reports/torneo/${torneoId}/count`)
       .expect(200)
       .expect(({ body }) => expect(body.total_escenarios).toBe(1));
+    await request(server)
+      .get(`/escenarios-torneo/torneo/${torneoId}`)
+      .expect(200);
+    await request(server)
+      .get(`/escenarios-torneo/escenario/${asignacion.escenario_id}`)
+      .expect(200);
   });
 });

@@ -8,6 +8,7 @@ export class PosicionEspacialMapper {
     dto: CreatePosicionEspacialDto,
     jugador: PosicionEspacial['jugador'],
     pelota: PosicionEspacial['pelota'],
+    partido: PosicionEspacial['partido'],
   ): PosicionEspacial {
     return Object.assign(new PosicionEspacial(), {
       x: dto.x,
@@ -15,6 +16,7 @@ export class PosicionEspacialMapper {
       tiempo_segundos: dto.tiempo_segundos,
       jugador,
       pelota,
+      partido,
     });
   }
 
@@ -30,14 +32,16 @@ export class PosicionEspacialMapper {
     return entity;
   }
 
-  static toResponseDto(
-    entity: PosicionEspacial,
-  ): PosicionEspacialResponseDto {
+  static toResponseDto(entity: PosicionEspacial): PosicionEspacialResponseDto {
     return {
       id: entity.id,
       x: entity.x,
       y: entity.y,
       tiempo_segundos: entity.tiempo_segundos,
+      partido_id:
+        entity.partido !== undefined
+          ? (entity.partido?.id ?? null)
+          : (entity.partido_id ?? null),
       jugador_id:
         entity.jugador !== undefined
           ? (entity.jugador?.id ?? null)

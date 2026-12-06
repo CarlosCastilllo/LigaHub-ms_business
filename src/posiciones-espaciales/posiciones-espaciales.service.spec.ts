@@ -1,8 +1,10 @@
 import { jest } from '@jest/globals';
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { Repository } from 'typeorm';
+import { EquipoJugador } from '../equipo-jugador/entities/equipo-jugador.entity';
 import { Pelota } from '../pelotas/entities/pelota.entity';
 import { Jugador } from '../jugadores/entities/jugador.entity';
+import { EstadoPartido, Partido } from '../partidos/entities/partido.entity';
 import { PosicionEspacial } from './entities/posicion-espacial.entity';
 import { PosicionesEspacialesService } from './posiciones-espaciales.service';
 
@@ -13,11 +15,24 @@ describe('PosicionesEspacialesService', () => {
   >;
   let jugadoresRepository: jest.Mocked<Pick<Repository<Jugador>, 'findOne'>>;
   let pelotasRepository: jest.Mocked<Pick<Repository<Pelota>, 'findOne'>>;
+  let partidosRepository: jest.Mocked<Pick<Repository<Partido>, 'findOne'>>;
+  let equipoJugadorRepository: jest.Mocked<
+    Pick<Repository<EquipoJugador>, 'findOne'>
+  >;
 
   const jugadorId = '550e8400-e29b-41d4-a716-446655440210';
   const pelotaId = '550e8400-e29b-41d4-a716-446655440211';
   const posicionId = '550e8400-e29b-41d4-a716-446655440212';
-  const dto = { x: 23.5, y: 17, tiempo_segundos: 42, jugador_id: jugadorId };
+  const partidoId = '550e8400-e29b-41d4-a716-446655440213';
+  const equipoLocalId = '550e8400-e29b-41d4-a716-446655440214';
+  const equipoVisitanteId = '550e8400-e29b-41d4-a716-446655440215';
+  const dto = {
+    x: 23.5,
+    y: 17,
+    tiempo_segundos: 42,
+    partido_id: partidoId,
+    jugador_id: jugadorId,
+  };
 
   beforeEach(() => {
     posicionesRepository = {
@@ -28,6 +43,8 @@ describe('PosicionesEspacialesService', () => {
     };
     jugadoresRepository = { findOne: jest.fn() };
     pelotasRepository = { findOne: jest.fn() };
+    partidosRepository = { findOne: jest.fn() };
+    equipoJugadorRepository = { findOne: jest.fn() };
     posicionesRepository.save.mockImplementation(
       async (entity) => entity as PosicionEspacial,
     );
@@ -35,12 +52,32 @@ describe('PosicionesEspacialesService', () => {
       Object.assign(new Jugador(), { id: jugadorId }),
     );
     pelotasRepository.findOne.mockResolvedValue(
-      Object.assign(new Pelota(), { id: pelotaId }),
+      Object.assign(new Pelota(), {
+        id: pelotaId,
+        partido: { id: partidoId },
+      }),
+    );
+    partidosRepository.findOne.mockResolvedValue(
+      Object.assign(new Partido(), {
+        id: partidoId,
+        estado: EstadoPartido.EN_JUEGO,
+        equipo_local: { id: equipoLocalId },
+        equipo_visitante: { id: equipoVisitanteId },
+      }),
+    );
+    equipoJugadorRepository.findOne.mockResolvedValue(
+      Object.assign(new EquipoJugador(), {
+        jugador: { id: jugadorId },
+        equipo: { id: equipoLocalId },
+        activo: true,
+      }),
     );
     service = new PosicionesEspacialesService(
       posicionesRepository as unknown as Repository<PosicionEspacial>,
       jugadoresRepository as unknown as Repository<Jugador>,
       pelotasRepository as unknown as Repository<Pelota>,
+      partidosRepository as unknown as Repository<Partido>,
+      equipoJugadorRepository as unknown as Repository<EquipoJugador>,
     );
   });
 
@@ -50,6 +87,7 @@ describe('PosicionesEspacialesService', () => {
         x: 23.5,
         y: 17,
         tiempo_segundos: 42,
+        partido_id: partidoId,
         jugador_id: jugadorId,
         pelota_id: null,
       }),
@@ -64,6 +102,7 @@ describe('PosicionesEspacialesService', () => {
       x: 10,
       y: 20,
       tiempo_segundos: 45,
+      partido_id: partidoId,
       pelota_id: pelotaId,
     });
 
@@ -89,10 +128,65 @@ describe('PosicionesEspacialesService', () => {
   it('returns 404 when the referenced jugador does not exist', async () => {
     jugadoresRepository.findOne.mockResolvedValue(null);
 
+    await expect(service.create(dto)).rejects.toBeInstanceOf(NotFoundException);
+    expect(posicionesRepository.save).not.toHaveBeenCalled();
+  });
+
+  it('rejects a player who is not registered to either team in the match', async () => {
+    equipoJugadorRepository.findOne.mockResolvedValue(null);
+
     await expect(service.create(dto)).rejects.toBeInstanceOf(
-      NotFoundException,
+      BadRequestException,
     );
     expect(posicionesRepository.save).not.toHaveBeenCalled();
+  });
+
+  it('rejects a ball assigned to a different match', async () => {
+    pelotasRepository.findOne.mockResolvedValue(
+      Object.assign(new Pelota(), {
+        id: pelotaId,
+        partido: { id: '550e8400-e29b-41d4-a716-446655440216' },
+      }),
+    );
+
+    await expect(
+      service.create({
+        x: 10,
+        y: 20,
+        tiempo_segundos: 45,
+        partido_id: partidoId,
+        pelota_id: pelotaId,
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(posicionesRepository.save).not.toHaveBeenCalled();
+  });
+
+  it('rejects tracking positions for a match that is not in progress', async () => {
+    partidosRepository.findOne.mockResolvedValue(
+      Object.assign(new Partido(), {
+        id: partidoId,
+        estado: EstadoPartido.PROGRAMADO,
+        equipo_local: { id: equipoLocalId },
+        equipo_visitante: { id: equipoVisitanteId },
+      }),
+    );
+
+    await expect(service.create(dto)).rejects.toBeInstanceOf(
+      BadRequestException,
+    );
+    expect(posicionesRepository.save).not.toHaveBeenCalled();
+  });
+
+  it('returns positions filtered by an existing match', async () => {
+    posicionesRepository.find.mockResolvedValue([]);
+
+    await service.findByPartido(partidoId);
+
+    expect(posicionesRepository.find).toHaveBeenCalledWith({
+      where: { partido: { id: partidoId } },
+      relations: { jugador: true, pelota: true, partido: true },
+      order: { tiempo_segundos: 'ASC' },
+    });
   });
 
   it('changes the position subject from jugador to pelota', async () => {
@@ -137,7 +231,7 @@ describe('PosicionesEspacialesService', () => {
     await service.findAll();
 
     expect(posicionesRepository.find).toHaveBeenCalledWith({
-      relations: { jugador: true, pelota: true },
+      relations: { jugador: true, pelota: true, partido: true },
     });
   });
 });

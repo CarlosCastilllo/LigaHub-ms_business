@@ -1,6 +1,7 @@
-import { PartialType } from '@nestjs/mapped-types';
+import { OmitType, PartialType } from '@nestjs/mapped-types';
 import { CreatePosicionEspacialDto } from './create-posicion-espacial.dto';
 
-export class UpdatePosicionEspacialDto extends PartialType(
-  CreatePosicionEspacialDto,
+export class UpdatePosicionEspacialDto extends OmitType(
+  PartialType(CreatePosicionEspacialDto),
+  ['partido_id'] as const,
 ) {}

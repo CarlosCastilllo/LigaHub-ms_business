@@ -10,7 +10,7 @@ export class EscenariosTorneoRepository {
     const [row] = await this.dataSource.query(
       `SELECT COUNT(*) AS total_escenarios
        FROM escenarios_torneo
-       WHERE torneo_id = ?`,
+       WHERE torneo_id = ? AND estado = 'ACTIVO'`,
       [torneoId],
     );
     return Number(row.total_escenarios);

@@ -7,6 +7,7 @@ import {
   ManyToOne,
   PrimaryGeneratedColumn,
   RelationId,
+  Unique,
 } from 'typeorm';
 import type { Relation } from 'typeorm';
 
@@ -16,6 +17,7 @@ export enum EstadoAsignacionEscenario {
 }
 
 @Entity('escenarios_torneo')
+@Unique('UQ_escenarios_torneo_torneo_escenario', ['torneo', 'escenario'])
 export class EscenarioTorneo {
   @PrimaryGeneratedColumn('uuid')
   id!: string;

@@ -11,6 +11,9 @@ export class CreatePosicionEspacialDto {
   @Min(0)
   tiempo_segundos!: number;
 
+  @IsUUID()
+  partido_id!: string;
+
   @IsOptional()
   @IsUUID()
   jugador_id?: string | null;

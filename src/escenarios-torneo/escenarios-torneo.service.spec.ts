@@ -1,8 +1,13 @@
 import { jest } from '@jest/globals';
-import { NotFoundException } from '@nestjs/common';
+import {
+  ConflictException,
+  NotFoundException,
+} from '@nestjs/common';
 import { Repository } from 'typeorm';
 import { Escenario } from '../escenarios/entities/escenario.entity';
 import { Torneo } from '../torneos/entities/torneo.entity';
+import { EstadoTorneo } from '../torneos/entities/torneo.entity';
+import { Partido } from '../partidos/entities/partido.entity';
 import { CreateEscenarioTorneoDto } from './dto/create-escenario-torneo.dto';
 import { UpdateEscenarioTorneoDto } from './dto/update-escenario-torneo.dto';
 import {
@@ -25,12 +30,20 @@ describe('EscenariosTorneoService', () => {
   let reportsRepository: jest.Mocked<
     Pick<EscenariosTorneoRepository, 'countByTorneo'>
   >;
+  let partidosRepository: jest.Mocked<
+    Pick<Repository<Partido>, 'findOne'>
+  >;
 
   const torneoId = '550e8400-e29b-41d4-a716-446655440000';
   const escenarioId = '550e8400-e29b-41d4-a716-446655440010';
 
   function torneo(id = torneoId): Torneo {
-    return Object.assign(new Torneo(), { id });
+    return Object.assign(new Torneo(), {
+      id,
+      nombre: 'Liga',
+      activo: true,
+      estado: EstadoTorneo.PENDIENTE,
+    });
   }
 
   function escenario(id = escenarioId): Escenario {
@@ -70,11 +83,14 @@ describe('EscenariosTorneoService', () => {
     };
     torneosRepository = { findOne: jest.fn() };
     escenariosRepository = { findOne: jest.fn() };
+    partidosRepository = { findOne: jest.fn() };
+    partidosRepository.findOne.mockResolvedValue(null);
     reportsRepository = { countByTorneo: jest.fn() };
     service = new EscenariosTorneoService(
       asignacionesRepository as unknown as Repository<EscenarioTorneo>,
       torneosRepository as unknown as Repository<Torneo>,
       escenariosRepository as unknown as Repository<Escenario>,
+      partidosRepository as unknown as Repository<Partido>,
       reportsRepository as EscenariosTorneoRepository,
     );
   });
@@ -111,6 +127,28 @@ describe('EscenariosTorneoService', () => {
     expect(asignacionesRepository.save).not.toHaveBeenCalled();
   });
 
+  it('rejects duplicate tournament-scenario assignments', async () => {
+    torneosRepository.findOne.mockResolvedValue(torneo());
+    escenariosRepository.findOne.mockResolvedValue(escenario());
+    asignacionesRepository.findOne.mockResolvedValue(asignacion());
+
+    await expect(service.create(createDto)).rejects.toBeInstanceOf(
+      ConflictException,
+    );
+    expect(asignacionesRepository.save).not.toHaveBeenCalled();
+  });
+
+  it('rejects assigning a scenario to an inactive or finalized tournament', async () => {
+    torneosRepository.findOne.mockResolvedValue(
+      Object.assign(torneo(), { activo: false }),
+    );
+    escenariosRepository.findOne.mockResolvedValue(escenario());
+
+    await expect(service.create(createDto)).rejects.toBeInstanceOf(
+      ConflictException,
+    );
+  });
+
   it('rejects creation when the escenario does not exist', async () => {
     torneosRepository.findOne.mockResolvedValue(torneo());
     escenariosRepository.findOne.mockResolvedValue(null);
@@ -131,6 +169,26 @@ describe('EscenariosTorneoService', () => {
     expect(asignacionesRepository.find).toHaveBeenCalledWith({
       relations: { torneo: true, escenario: true },
     });
+  });
+
+  it('lists assignments for a tournament', async () => {
+    const item = asignacion();
+    torneosRepository.findOne.mockResolvedValue(torneo());
+    asignacionesRepository.find.mockResolvedValue([item]);
+
+    await expect(service.findByTorneo(torneoId)).resolves.toEqual([
+      EscenarioTorneoMapper.toResponseDto(item),
+    ]);
+  });
+
+  it('lists tournaments for a scenario', async () => {
+    const item = asignacion();
+    escenariosRepository.findOne.mockResolvedValue(escenario());
+    asignacionesRepository.find.mockResolvedValue([item]);
+
+    await expect(service.findByEscenario(escenarioId)).resolves.toEqual([
+      EscenarioTorneoMapper.toResponseDto(item),
+    ]);
   });
 
   it('reassigns an assignment only to an existing tournament', async () => {
@@ -194,6 +252,22 @@ describe('EscenariosTorneoService', () => {
       total_escenarios: 2,
     });
     expect(reportsRepository.countByTorneo).toHaveBeenCalledWith(torneoId);
+  });
+
+  it('does not remove or deactivate an assignment with scheduled matches', async () => {
+    const item = asignacion();
+    asignacionesRepository.findOne.mockResolvedValue(item);
+    partidosRepository.findOne.mockResolvedValue(
+      Object.assign(new Partido(), { id: 'partido-programado' }),
+    );
+
+    await expect(service.remove(item.id)).rejects.toBeInstanceOf(
+      ConflictException,
+    );
+    await expect(
+      service.update(item.id, { estado: EstadoAsignacionEscenario.INACTIVO }),
+    ).rejects.toBeInstanceOf(ConflictException);
+    expect(asignacionesRepository.remove).not.toHaveBeenCalled();
   });
 
   it('returns 404 when an assignment does not exist', async () => {
