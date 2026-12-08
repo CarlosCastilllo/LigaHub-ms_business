@@ -37,12 +37,18 @@ export class SecurityGuard implements CanActivate {
 
   private extractBearerToken(authorization?: string): string {
     if (!authorization) {
-      throw new UnauthorizedException('Token de autorizacion faltante');
+      throw new UnauthorizedException('Falta el token de autorización');
     }
 
     const [scheme, token] = authorization.split(' ');
-    if (scheme !== 'Bearer' || !token || authorization.split(' ').length !== 2) {
-      throw new UnauthorizedException('Formato de Authorization invalido');
+    if (
+      scheme !== 'Bearer' ||
+      !token ||
+      authorization.split(' ').length !== 2
+    ) {
+      throw new UnauthorizedException(
+        'El formato del encabezado de autorización no es válido',
+      );
     }
 
     return token;

@@ -15,6 +15,7 @@ import {
 } from '@nestjs/websockets';
 import type { Namespace, Socket } from 'socket.io';
 import { SecurityPermissionsClient } from '../../common/security/security-permissions.client';
+import { spanishValidationException } from '../../common/validation/spanish-validation-exception';
 import { userIdFromAuthorization } from '../../common/security/current-user-id';
 import { PerfilesService } from '../../perfiles/perfiles.service';
 import { ChatService } from '../chat.service';
@@ -34,7 +35,11 @@ interface DatosSocket {
   expiracion?: ReturnType<typeof setTimeout>;
 }
 
-const pipe = new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true });
+const pipe = new ValidationPipe({
+  whitelist: true,
+  forbidNonWhitelisted: true,
+  exceptionFactory: spanishValidationException,
+});
 
 /**
  * HU-GH-01 (CA-08). Namespace /chat de Socket.IO. La conexión (en un
@@ -44,7 +49,10 @@ const pipe = new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true })
  */
 @WebSocketGateway({ namespace: '/chat' })
 export class ChatGateway
-  implements OnGatewayInit<Namespace>, OnGatewayConnection<Socket>, OnGatewayDisconnect<Socket>
+  implements
+    OnGatewayInit<Namespace>,
+    OnGatewayConnection<Socket>,
+    OnGatewayDisconnect<Socket>
 {
   private readonly logger = new Logger(ChatGateway.name);
 
@@ -71,7 +79,10 @@ export class ChatGateway
   async handleConnection(client: Socket): Promise<void> {
     const datos = client.data as DatosSocket;
     if (!datos.userId || !datos.token) {
-      this.rechazar(client, new UnauthorizedException('Token de autorizacion faltante'));
+      this.rechazar(
+        client,
+        new UnauthorizedException('Falta el token de autorización'),
+      );
       return;
     }
     datos.expiracion = this.programarExpiracion(client, datos.token);
@@ -102,7 +113,7 @@ export class ChatGateway
     const { userId, token } = client.data as DatosSocket;
     try {
       if (!userId || !token) {
-        throw new UnauthorizedException('Token de autorizacion faltante');
+        throw new UnauthorizedException('Falta el token de autorización');
       }
       const dto = (await pipe.transform(payload ?? {}, {
         type: 'body',
@@ -131,9 +142,11 @@ export class ChatGateway
   }
 
   private tokenDe(client: Socket): string {
-    const token: unknown = (client.handshake?.auth as { token?: unknown } | undefined)?.token;
+    const token: unknown = (
+      client.handshake?.auth as { token?: unknown } | undefined
+    )?.token;
     if (typeof token !== 'string' || !token.trim()) {
-      throw new UnauthorizedException('Token de autorizacion faltante');
+      throw new UnauthorizedException('Falta el token de autorización');
     }
     return token.replace(/^Bearer\s+/i, '').trim();
   }
@@ -150,7 +163,11 @@ export class ChatGateway
       if (typeof exp !== 'number') return undefined;
       const restante = Math.max(exp * 1000 - Date.now(), 0);
       const timer = setTimeout(
-        () => this.rechazar(client, new UnauthorizedException('Token invalido o expirado')),
+        () =>
+          this.rechazar(
+            client,
+            new UnauthorizedException('Token inválido o expirado'),
+          ),
         restante,
       );
       // No retiene el proceso (apagado del servidor y pruebas).
@@ -161,15 +178,19 @@ export class ChatGateway
     }
   }
 
-  private errorDeConexion(error: unknown): Error & { data: { status: number; message: string } } {
+  private errorDeConexion(
+    error: unknown,
+  ): Error & { data: { status: number; message: string } } {
     const detalle = this.describir(error);
-    if (detalle.status >= 500) this.logger.warn(`Conexión de chat rechazada: ${detalle.message}`);
+    if (detalle.status >= 500)
+      this.logger.warn(`Conexión de chat rechazada: ${detalle.message}`);
     return Object.assign(new Error(detalle.message), { data: detalle });
   }
 
   private rechazar(client: Socket, error: unknown): void {
     const { status, message } = this.describir(error);
-    if (status >= 500) this.logger.warn(`Conexión de chat rechazada: ${message}`);
+    if (status >= 500)
+      this.logger.warn(`Conexión de chat rechazada: ${message}`);
     client.emit(EVENTO_ERROR, { status, message });
     client.disconnect(true);
   }
@@ -178,7 +199,9 @@ export class ChatGateway
     if (error instanceof HttpException) {
       const respuesta = error.getResponse();
       const message =
-        typeof respuesta === 'object' && respuesta !== null && 'message' in respuesta
+        typeof respuesta === 'object' &&
+        respuesta !== null &&
+        'message' in respuesta
           ? (respuesta as { message: string | string[] }).message
           : error.message;
       return {

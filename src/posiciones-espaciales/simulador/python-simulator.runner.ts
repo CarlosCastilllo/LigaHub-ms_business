@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { join } from 'node:path';
+import { PlantillaCancha } from '../../deportes/plantilla-cancha';
 
 export interface PythonSimulatorProcess {
   process: ChildProcess;
@@ -19,6 +20,7 @@ export class PythonSimulatorRunner {
     partidoId: string,
     jugadorIds: string[],
     pelotaId: string | null,
+    plantillaCancha: PlantillaCancha,
     token: string,
   ): PythonSimulatorProcess {
     const python = process.env.PYTHON_EXECUTABLE || 'python';
@@ -28,7 +30,15 @@ export class PythonSimulatorRunner {
     const baseUrl =
       process.env.LIGAHUB_MS_BUSINESS_URL ||
       `http://localhost:${process.env.PORT || 3030}`;
-    const args = [script, '--partido-id', partidoId, '--url', baseUrl];
+    const args = [
+      script,
+      '--partido-id',
+      partidoId,
+      '--plantilla-cancha',
+      plantillaCancha,
+      '--url',
+      baseUrl,
+    ];
     for (const jugadorId of jugadorIds) {
       args.push('--jugador-id', jugadorId);
     }

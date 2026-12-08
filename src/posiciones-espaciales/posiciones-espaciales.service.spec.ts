@@ -5,6 +5,7 @@ import { EquipoJugador } from '../equipo-jugador/entities/equipo-jugador.entity'
 import { Pelota } from '../pelotas/entities/pelota.entity';
 import { Jugador } from '../jugadores/entities/jugador.entity';
 import { EstadoPartido, Partido } from '../partidos/entities/partido.entity';
+import { PlantillaCancha } from '../deportes/plantilla-cancha';
 import { PosicionEspacial } from './entities/posicion-espacial.entity';
 import { PosicionesEspacialesService } from './posiciones-espaciales.service';
 
@@ -63,6 +64,11 @@ describe('PosicionesEspacialesService', () => {
         estado: EstadoPartido.EN_JUEGO,
         equipo_local: { id: equipoLocalId },
         equipo_visitante: { id: equipoVisitanteId },
+        fase: {
+          torneo: {
+            deporte: { plantilla_cancha: PlantillaCancha.FUTBOL },
+          },
+        },
       }),
     );
     equipoJugadorRepository.findOne.mockResolvedValue(
@@ -105,9 +111,107 @@ describe('PosicionesEspacialesService', () => {
       partido_id: partidoId,
       pelota_id: pelotaId,
     });
-
     expect(result.pelota_id).toBe(pelotaId);
     expect(result.jugador_id).toBeNull();
+  });
+
+  it('accepts coordinates on the outer court boundary', async () => {
+    await expect(
+      service.create({
+        ...dto,
+        x: 105,
+        y: 68,
+      }),
+    ).resolves.toEqual(expect.objectContaining({ x: 105, y: 68 }));
+  });
+
+  it('rejects coordinates outside the selected court template', async () => {
+    await expect(service.create({ ...dto, x: 105.01 })).rejects.toThrow(
+      'Las coordenadas deben estar dentro de la cancha FUTBOL: x entre 0 y 105 m, y entre 0 y 68 m',
+    );
+    expect(posicionesRepository.save).not.toHaveBeenCalled();
+  });
+
+  it('rejects updating a position with coordinates outside its match court', async () => {
+    posicionesRepository.findOne.mockResolvedValue(
+      Object.assign(new PosicionEspacial(), {
+        id: posicionId,
+        x: 23,
+        y: 17,
+        tiempo_segundos: 42,
+        jugador: Object.assign(new Jugador(), { id: jugadorId }),
+        pelota: null,
+        partido: Object.assign(new Partido(), { id: partidoId }),
+      }),
+    );
+
+    await expect(service.update(posicionId, { x: 106 })).rejects.toBeInstanceOf(
+      BadRequestException,
+    );
+    expect(posicionesRepository.save).not.toHaveBeenCalled();
+  });
+
+  it('uses the basketball court dimensions for coordinate validation', async () => {
+    partidosRepository.findOne.mockResolvedValue(
+      Object.assign(new Partido(), {
+        id: partidoId,
+        estado: EstadoPartido.EN_JUEGO,
+        equipo_local: { id: equipoLocalId },
+        equipo_visitante: { id: equipoVisitanteId },
+        fase: {
+          torneo: {
+            deporte: { plantilla_cancha: PlantillaCancha.BALONCESTO },
+          },
+        },
+      }),
+    );
+
+    await expect(service.create({ ...dto, x: 28, y: 15 })).resolves.toEqual(
+      expect.objectContaining({ x: 28, y: 15 }),
+    );
+    await expect(
+      service.create({ ...dto, x: 28.01, y: 15 }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('uses the doubles boundary for tennis coordinates including singles lines', async () => {
+    partidosRepository.findOne.mockResolvedValue(
+      Object.assign(new Partido(), {
+        id: partidoId,
+        estado: EstadoPartido.EN_JUEGO,
+        equipo_local: { id: equipoLocalId },
+        equipo_visitante: { id: equipoVisitanteId },
+        fase: {
+          torneo: {
+            deporte: { plantilla_cancha: PlantillaCancha.TENIS },
+          },
+        },
+      }),
+    );
+
+    await expect(
+      service.create({ ...dto, x: 23.77, y: 10.97 }),
+    ).resolves.toEqual(expect.objectContaining({ x: 23.77, y: 10.97 }));
+    await expect(
+      service.create({ ...dto, x: 23.78, y: 10.97 }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('rejects registering positions when the sport has no supported court template', async () => {
+    partidosRepository.findOne.mockResolvedValue(
+      Object.assign(new Partido(), {
+        id: partidoId,
+        estado: EstadoPartido.EN_JUEGO,
+        equipo_local: { id: equipoLocalId },
+        equipo_visitante: { id: equipoVisitanteId },
+        fase: { torneo: { deporte: { plantilla_cancha: null } } },
+      }),
+    );
+
+    await expect(service.create(dto)).rejects.toThrow(
+      'No se puede registrar el seguimiento: el deporte del torneo no tiene una plantilla de cancha válida (FUTBOL, BALONCESTO o TENIS)',
+    );
+    expect(posicionesRepository.save).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -168,6 +272,11 @@ describe('PosicionesEspacialesService', () => {
         estado: EstadoPartido.PROGRAMADO,
         equipo_local: { id: equipoLocalId },
         equipo_visitante: { id: equipoVisitanteId },
+        fase: {
+          torneo: {
+            deporte: { plantilla_cancha: PlantillaCancha.FUTBOL },
+          },
+        },
       }),
     );
 
@@ -221,7 +330,9 @@ describe('PosicionesEspacialesService', () => {
 
     await expect(
       service.update(posicionId, { jugador_id: null }),
-    ).rejects.toBeInstanceOf(BadRequestException);
+    ).rejects.toThrow(
+      'La posición debe estar asociada exactamente a un jugador o a una pelota',
+    );
     expect(posicionesRepository.save).not.toHaveBeenCalled();
   });
 

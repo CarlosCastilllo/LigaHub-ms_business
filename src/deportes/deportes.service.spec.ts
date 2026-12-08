@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { QueryFailedError, Repository } from 'typeorm';
 import { Deporte } from './entities/deporte.entity';
+import { PlantillaCancha } from './plantilla-cancha';
 import { DeportesService } from './deportes.service';
 
 describe('DeportesService', () => {
@@ -15,7 +16,11 @@ describe('DeportesService', () => {
   >;
   const deporteId = '550e8400-e29b-41d4-a716-446655440400';
   const parentId = '550e8400-e29b-41d4-a716-446655440401';
-  const dto = { nombre: 'Fútbol', descripcion: 'Deporte de equipo' };
+  const dto = {
+    nombre: 'Fútbol',
+    descripcion: 'Deporte de equipo',
+    plantilla_cancha: PlantillaCancha.FUTBOL,
+  };
 
   function deporte(id = deporteId): Deporte {
     return Object.assign(new Deporte(), { id, ...dto });
@@ -53,9 +58,7 @@ describe('DeportesService', () => {
 
     await expect(
       service.create({ ...dto, deporte_padre_id: parentId }),
-    ).resolves.toEqual(
-      expect.objectContaining({ deporte_padre_id: parentId }),
-    );
+    ).resolves.toEqual(expect.objectContaining({ deporte_padre_id: parentId }));
   });
 
   it('rejects creating a sport with a registered nombre', async () => {
@@ -107,6 +110,20 @@ describe('DeportesService', () => {
       service.update(deporteId, { nombre: 'Fútbol', descripcion: 'Nueva' }),
     ).resolves.toEqual(
       expect.objectContaining({ nombre: 'Fútbol', descripcion: 'Nueva' }),
+    );
+  });
+
+  it('updates the explicit court template', async () => {
+    repository.findOne.mockResolvedValue(deporte());
+
+    await expect(
+      service.update(deporteId, {
+        plantilla_cancha: PlantillaCancha.BALONCESTO,
+      }),
+    ).resolves.toEqual(
+      expect.objectContaining({
+        plantilla_cancha: PlantillaCancha.BALONCESTO,
+      }),
     );
   });
 

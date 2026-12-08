@@ -31,14 +31,14 @@ export class EquipoJugadorService {
     private readonly jugadoresRepository: Repository<Jugador>,
   ) {}
 
-  async create(
-    dto: CreateEquipoJugadorDto,
-  ): Promise<EquipoJugadorResponseDto> {
+  async create(dto: CreateEquipoJugadorDto): Promise<EquipoJugadorResponseDto> {
     this.validateDates(dto.fecha_inicio, dto.fecha_fin);
     const equipo = await this.findEquipo(dto.equipo_id);
     const jugador = await this.findJugador(dto.jugador_id);
     if (!equipo.activo) {
-      throw new BadRequestException(`El equipo "${equipo.nombre}" no está activo`);
+      throw new BadRequestException(
+        `El equipo "${equipo.nombre}" no está activo`,
+      );
     }
     if (!jugador.activo) {
       throw new BadRequestException(
@@ -120,13 +120,16 @@ export class EquipoJugadorService {
   async remove(id: string): Promise<{ message: string }> {
     const relacion = await this.findRelacion(id);
     await this.equipoJugadorRepository.remove(relacion);
-    return { message: 'La relación entre el jugador y el equipo se eliminó correctamente' };
+    return {
+      message:
+        'La relación entre el jugador y el equipo se eliminó correctamente',
+    };
   }
 
   private validateDates(fechaInicio: string, fechaFin?: string | null): void {
     if (fechaFin && fechaFin < fechaInicio) {
       throw new BadRequestException(
-        'fecha_fin must be equal to or later than fecha_inicio',
+        'La fecha de fin debe ser igual o posterior a la fecha de inicio',
       );
     }
   }
@@ -146,7 +149,9 @@ export class EquipoJugadorService {
       relations: { equipo: true, jugador: true },
     });
     if (!relacion) {
-      throw new NotFoundException('La relación entre el jugador y el equipo no fue encontrada');
+      throw new NotFoundException(
+        'La relación entre el jugador y el equipo no fue encontrada',
+      );
     }
     return relacion;
   }

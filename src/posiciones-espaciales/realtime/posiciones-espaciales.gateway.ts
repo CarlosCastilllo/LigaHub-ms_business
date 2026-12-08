@@ -16,6 +16,7 @@ import {
 import { IsUUID } from 'class-validator';
 import type { Namespace, Socket } from 'socket.io';
 import { SecurityPermissionsClient } from '../../common/security/security-permissions.client';
+import { spanishValidationException } from '../../common/validation/spanish-validation-exception';
 import { CreatePosicionEspacialDto } from '../dto/create-posicion-espacial.dto';
 import { PosicionEspacialResponseDto } from '../dto/posicion-espacial-response.dto';
 import { PosicionesEspacialesService } from '../posiciones-espaciales.service';
@@ -46,6 +47,7 @@ class PartidoRoomDto {
 const pipe = new ValidationPipe({
   whitelist: true,
   forbidNonWhitelisted: true,
+  exceptionFactory: spanishValidationException,
 });
 
 @WebSocketGateway({ namespace: '/posiciones' })
@@ -171,7 +173,7 @@ export class PosicionesEspacialesGateway
   private tokenAutenticado(client: Socket): string {
     const token = (client.data as DatosSocket).token;
     if (!token) {
-      throw new UnauthorizedException('Token de autorizacion faltante');
+      throw new UnauthorizedException('Falta el token de autorización');
     }
     return token;
   }
@@ -181,7 +183,7 @@ export class PosicionesEspacialesGateway
       client.handshake?.auth as { token?: unknown } | undefined
     )?.token;
     if (typeof token !== 'string' || !token.trim()) {
-      throw new UnauthorizedException('Token de autorizacion faltante');
+      throw new UnauthorizedException('Falta el token de autorización');
     }
     return token.replace(/^Bearer\s+/i, '').trim();
   }

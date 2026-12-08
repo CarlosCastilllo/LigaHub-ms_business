@@ -9,6 +9,16 @@ COPY nest-cli.json tsconfig.json tsconfig.build.json typeorm.config.ts ./
 COPY src ./src
 RUN npm run build
 
+# Development runs the HU-GC-09 Python simulator from this image.
+FROM build AS development
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends python3 python3-venv \
+ && rm -rf /var/lib/apt/lists/*
+COPY scripts/requirements-hu-gc-09.txt ./scripts/
+RUN python3 -m venv /opt/venv \
+ && /opt/venv/bin/pip install --no-cache-dir -r scripts/requirements-hu-gc-09.txt
+ENV PYTHON_EXECUTABLE=/opt/venv/bin/python
+
 # Imagen de un solo uso para migraciones: necesita src/, typeorm.config.ts y ts-node.
 FROM build AS migrator
 CMD ["npm", "run", "migration:run"]

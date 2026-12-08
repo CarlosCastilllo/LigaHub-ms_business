@@ -57,8 +57,15 @@ export class PelotasService {
 
   async remove(id: string): Promise<{ message: string }> {
     const pelota = await this.findPelota(id);
+    if (pelota.partido?.id ?? pelota.partido_id) {
+      throw new ConflictException(
+        'La pelota está asignada a un partido. Desasígnela primero',
+      );
+    }
     await this.pelotasRepository.remove(pelota);
-    return { message: `Se eliminó la pelota "${pelota.marca} ${pelota.modelo}" correctamente` };
+    return {
+      message: `Se eliminó la pelota "${pelota.marca} ${pelota.modelo}" correctamente`,
+    };
   }
 
   private async findPelota(id: string): Promise<Pelota> {

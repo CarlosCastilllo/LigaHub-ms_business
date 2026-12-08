@@ -9,6 +9,10 @@ import { EquipoJugador } from '../equipo-jugador/entities/equipo-jugador.entity'
 import { Jugador } from '../jugadores/entities/jugador.entity';
 import { EstadoPartido, Partido } from '../partidos/entities/partido.entity';
 import { Pelota } from '../pelotas/entities/pelota.entity';
+import {
+  dimensionesDeCancha,
+  PlantillaCancha,
+} from '../deportes/plantilla-cancha';
 import { CreatePosicionEspacialDto } from './dto/create-posicion-espacial.dto';
 import { PosicionEspacialResponseDto } from './dto/posicion-espacial-response.dto';
 import { UpdatePosicionEspacialDto } from './dto/update-posicion-espacial.dto';
@@ -40,6 +44,8 @@ export class PosicionesEspacialesService {
         'Solo se pueden registrar posiciones de un partido en juego',
       );
     }
+    const plantillaCancha = this.plantillaDelPartido(partido);
+    this.validateCoordinates(plantillaCancha, dto.x, dto.y);
     const jugador = dto.jugador_id
       ? await this.findJugador(dto.jugador_id)
       : null;
@@ -102,6 +108,14 @@ export class PosicionesEspacialesService {
     const partidoId = posicion.partido?.id ?? posicion.partido_id;
     if (partidoId) {
       const partido = await this.findPartido(partidoId);
+      if (dto.x !== undefined || dto.y !== undefined) {
+        const plantillaCancha = this.plantillaDelPartido(partido);
+        this.validateCoordinates(
+          plantillaCancha,
+          dto.x ?? posicion.x,
+          dto.y ?? posicion.y,
+        );
+      }
       await this.validateSubjectForPartido(
         partido,
         posicion.jugador ?? null,
@@ -126,7 +140,7 @@ export class PosicionesEspacialesService {
   ): void {
     if (Boolean(jugadorId) === Boolean(pelotaId)) {
       throw new BadRequestException(
-        'A posicion must belong to exactly one jugador or pelota',
+        'La posición debe estar asociada exactamente a un jugador o a una pelota',
       );
     }
   }
@@ -164,12 +178,45 @@ export class PosicionesEspacialesService {
   private async findPartido(id: string): Promise<Partido> {
     const partido = await this.partidosRepository.findOne({
       where: { id },
-      relations: { equipo_local: true, equipo_visitante: true },
+      relations: {
+        equipo_local: true,
+        equipo_visitante: true,
+        fase: { torneo: { deporte: true } },
+      },
     });
     if (!partido) {
       throw new NotFoundException('El partido no fue encontrado');
     }
     return partido;
+  }
+
+  private plantillaDelPartido(partido: Partido): PlantillaCancha {
+    const plantilla = partido.fase?.torneo?.deporte?.plantilla_cancha;
+    if (!plantilla || !dimensionesDeCancha(plantilla)) {
+      throw new BadRequestException(
+        'No se puede registrar el seguimiento: el deporte del torneo no tiene una plantilla de cancha válida (FUTBOL, BALONCESTO o TENIS)',
+      );
+    }
+    return plantilla;
+  }
+
+  private validateCoordinates(
+    plantilla: PlantillaCancha,
+    x: number,
+    y: number,
+  ): void {
+    const dimensiones = dimensionesDeCancha(plantilla);
+    if (
+      !dimensiones ||
+      x < 0 ||
+      x > dimensiones.largo_m ||
+      y < 0 ||
+      y > dimensiones.ancho_m
+    ) {
+      throw new BadRequestException(
+        `Las coordenadas deben estar dentro de la cancha ${plantilla}: x entre 0 y ${dimensiones?.largo_m ?? 0} m, y entre 0 y ${dimensiones?.ancho_m ?? 0} m`,
+      );
+    }
   }
 
   private async validateSubjectForPartido(

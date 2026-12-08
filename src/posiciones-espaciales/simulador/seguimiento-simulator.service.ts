@@ -10,6 +10,12 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import type { ChildProcess } from 'node:child_process';
 import { Repository } from 'typeorm';
+import {
+  dimensionesDeCancha,
+  DimensionesCancha,
+  PlantillaCancha,
+  SISTEMA_COORDENADAS,
+} from '../../deportes/plantilla-cancha';
 import { EquipoJugador } from '../../equipo-jugador/entities/equipo-jugador.entity';
 import { EstadoPartido, Partido } from '../../partidos/entities/partido.entity';
 import {
@@ -22,11 +28,20 @@ export interface SeguimientoIniciado {
   estado: 'activo';
   jugadores: number;
   pelota: boolean;
+  plantilla_cancha: PlantillaCancha;
+  dimensiones_cancha: DimensionesCancha;
+  sistema_coordenadas: typeof SISTEMA_COORDENADAS;
 }
 
 export interface EstadoSeguimiento {
   partido_id: string;
   activo: boolean;
+}
+
+export interface ConsultaSeguimiento extends EstadoSeguimiento {
+  plantilla_cancha: PlantillaCancha | null;
+  dimensiones_cancha: DimensionesCancha | null;
+  sistema_coordenadas: typeof SISTEMA_COORDENADAS;
 }
 
 @Injectable()
@@ -62,6 +77,14 @@ export class SeguimientoSimulatorService implements OnModuleDestroy {
           'Solo se puede iniciar el seguimiento de un partido en juego',
         );
       }
+      const plantillaCancha = partido.fase?.torneo?.deporte?.plantilla_cancha;
+      const dimensiones =
+        plantillaCancha && dimensionesDeCancha(plantillaCancha);
+      if (!plantillaCancha || !dimensiones) {
+        throw new ConflictException(
+          'No se puede iniciar el seguimiento: el deporte del torneo no tiene una plantilla de cancha válida (FUTBOL, BALONCESTO o TENIS)',
+        );
+      }
 
       const relaciones = await this.equipoJugadorRepository.find({
         where: [
@@ -92,6 +115,7 @@ export class SeguimientoSimulatorService implements OnModuleDestroy {
         partidoId,
         jugadorIds,
         pelotaId,
+        plantillaCancha,
         token,
       );
 
@@ -126,6 +150,9 @@ export class SeguimientoSimulatorService implements OnModuleDestroy {
         estado: 'activo',
         jugadores: jugadorIds.length,
         pelota: Boolean(pelotaId),
+        plantilla_cancha: plantillaCancha,
+        dimensiones_cancha: dimensiones,
+        sistema_coordenadas: SISTEMA_COORDENADAS,
       };
     } finally {
       this.iniciando.delete(partidoId);
@@ -150,10 +177,20 @@ export class SeguimientoSimulatorService implements OnModuleDestroy {
     return { partido_id: partidoId, activo: false };
   }
 
-  estado(partidoId: string): EstadoSeguimiento {
+  async estado(partidoId: string): Promise<ConsultaSeguimiento> {
+    const partido = await this.buscarPartido(partidoId);
+    const plantillaCancha =
+      partido.fase?.torneo?.deporte?.plantilla_cancha ?? null;
     return {
       partido_id: partidoId,
       activo: this.procesos.has(partidoId) || this.iniciando.has(partidoId),
+      plantilla_cancha:
+        plantillaCancha && dimensionesDeCancha(plantillaCancha)
+          ? plantillaCancha
+          : null,
+      dimensiones_cancha:
+        plantillaCancha && dimensionesDeCancha(plantillaCancha),
+      sistema_coordenadas: SISTEMA_COORDENADAS,
     };
   }
 
@@ -171,6 +208,7 @@ export class SeguimientoSimulatorService implements OnModuleDestroy {
         equipo_local: true,
         equipo_visitante: true,
         pelota: true,
+        fase: { torneo: { deporte: true } },
       },
     });
     if (!partido) {

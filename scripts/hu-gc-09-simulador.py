@@ -8,6 +8,16 @@ import socketio
 
 
 NAMESPACE = "/posiciones"
+PLANTILLAS = {
+    "FUTBOL": {"largo_m": 105.0, "ancho_m": 68.0},
+    "BALONCESTO": {"largo_m": 28.0, "ancho_m": 15.0},
+    "TENIS": {
+        "largo_m": 23.77,
+        "ancho_m": 10.97,
+        "ancho_individuales_m": 8.23,
+        "lineas_individuales_y_m": (1.37, 9.60),
+    },
+}
 
 
 def parse_args():
@@ -18,6 +28,12 @@ def parse_args():
         "--partido-id",
         required=True,
         help="UUID del partido que está en juego.",
+    )
+    parser.add_argument(
+        "--plantilla-cancha",
+        required=True,
+        choices=sorted(PLANTILLAS),
+        help="Plantilla seleccionada en el deporte del torneo.",
     )
     parser.add_argument(
         "--jugador-id",
@@ -71,6 +87,7 @@ def main():
     ]
     cliente = socketio.Client(reconnection=False)
     inicio = time.monotonic()
+    dimensiones = PLANTILLAS[args.plantilla_cancha]
 
     try:
         cliente.connect(
@@ -93,8 +110,8 @@ def main():
             for sujeto in sujetos:
                 payload = {
                     "partido_id": args.partido_id,
-                    "x": round(random.uniform(0, 105), 2),
-                    "y": round(random.uniform(0, 68), 2),
+                    "x": round(random.uniform(0, dimensiones["largo_m"]), 2),
+                    "y": round(random.uniform(0, dimensiones["ancho_m"]), 2),
                     "tiempo_segundos": int(time.monotonic() - inicio),
                     **sujeto,
                 }

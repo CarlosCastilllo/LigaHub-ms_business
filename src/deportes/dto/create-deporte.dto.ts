@@ -1,5 +1,13 @@
 import { Transform } from 'class-transformer';
-import { IsNotEmpty, IsOptional, IsString, IsUUID, MaxLength } from 'class-validator';
+import {
+  IsEnum,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  IsUUID,
+  MaxLength,
+} from 'class-validator';
+import { PlantillaCancha } from '../plantilla-cancha';
 
 export class CreateDeporteDto {
   @Transform(({ value }: { value: unknown }) =>
@@ -16,6 +24,9 @@ export class CreateDeporteDto {
   @IsString()
   @IsNotEmpty()
   descripcion!: string;
+
+  @IsEnum(PlantillaCancha)
+  plantilla_cancha!: PlantillaCancha;
 
   @IsOptional()
   @IsUUID()

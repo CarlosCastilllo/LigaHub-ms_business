@@ -1,5 +1,6 @@
 import { EquipoDeporte } from '../../equipos-deportes/entities/equipo-deporte.entity';
 import { Torneo } from '../../torneos/entities/torneo.entity';
+import { PlantillaCancha } from '../plantilla-cancha';
 import {
   Column,
   Entity,
@@ -30,6 +31,13 @@ export class Deporte {
   @Column({ type: 'text' })
   descripcion!: string;
 
+  @Column({
+    type: 'enum',
+    enum: PlantillaCancha,
+    default: PlantillaCancha.FUTBOL,
+  })
+  plantilla_cancha!: PlantillaCancha;
+
   @ManyToOne(() => Deporte, (deporte) => deporte.deportes_hijos, {
     cascade: false,
     nullable: true,
@@ -49,10 +57,8 @@ export class Deporte {
   @OneToMany(() => Torneo, (torneo) => torneo.deporte, { cascade: false })
   torneos?: Torneo[];
 
-  @OneToMany(
-    () => EquipoDeporte,
-    (equipoDeporte) => equipoDeporte.deporte,
-    { cascade: false },
-  )
+  @OneToMany(() => EquipoDeporte, (equipoDeporte) => equipoDeporte.deporte, {
+    cascade: false,
+  })
   equipos_deportes?: EquipoDeporte[];
 }

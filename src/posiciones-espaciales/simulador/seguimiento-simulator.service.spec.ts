@@ -3,6 +3,7 @@ import { ConflictException, NotFoundException } from '@nestjs/common';
 import { EventEmitter } from 'node:events';
 import type { ChildProcess } from 'node:child_process';
 import { Repository } from 'typeorm';
+import { PlantillaCancha } from '../../deportes/plantilla-cancha';
 import { EquipoJugador } from '../../equipo-jugador/entities/equipo-jugador.entity';
 import { EstadoPartido, Partido } from '../../partidos/entities/partido.entity';
 import {
@@ -38,6 +39,11 @@ describe('SeguimientoSimulatorService', () => {
         equipo_local: { id: localId },
         equipo_visitante: { id: visitanteId },
         pelota: { id: '550e8400-e29b-41d4-a716-446655440216' },
+        fase: {
+          torneo: {
+            deporte: { plantilla_cancha: PlantillaCancha.FUTBOL },
+          },
+        },
       }),
     );
     equipoJugadorRepository.find.mockResolvedValue([
@@ -70,17 +76,34 @@ describe('SeguimientoSimulatorService', () => {
       estado: 'activo',
       jugadores: 1,
       pelota: true,
+      plantilla_cancha: PlantillaCancha.FUTBOL,
+      dimensiones_cancha: { largo_m: 105, ancho_m: 68 },
+      sistema_coordenadas: {
+        unidad: 'm',
+        origen: 'esquina inferior izquierda',
+        eje_x: 'largo',
+        eje_y: 'ancho',
+      },
     });
 
     expect(runner.launch).toHaveBeenCalledWith(
       partidoId,
       [jugadorId],
       '550e8400-e29b-41d4-a716-446655440216',
+      PlantillaCancha.FUTBOL,
       'test-token',
     );
-    expect(service.estado(partidoId)).toEqual({
+    await expect(service.estado(partidoId)).resolves.toEqual({
       partido_id: partidoId,
       activo: true,
+      plantilla_cancha: PlantillaCancha.FUTBOL,
+      dimensiones_cancha: { largo_m: 105, ancho_m: 68 },
+      sistema_coordenadas: {
+        unidad: 'm',
+        origen: 'esquina inferior izquierda',
+        eje_x: 'largo',
+        eje_y: 'ancho',
+      },
     });
   });
 
@@ -91,6 +114,11 @@ describe('SeguimientoSimulatorService', () => {
         estado: EstadoPartido.PROGRAMADO,
         equipo_local: { id: localId },
         equipo_visitante: { id: visitanteId },
+        fase: {
+          torneo: {
+            deporte: { plantilla_cancha: PlantillaCancha.FUTBOL },
+          },
+        },
       }),
     );
 
@@ -98,6 +126,60 @@ describe('SeguimientoSimulatorService', () => {
       service.iniciar(partidoId, authorization),
     ).rejects.toBeInstanceOf(ConflictException);
     expect(runner.launch).not.toHaveBeenCalled();
+  });
+
+  it('rejects starting when the tournament sport has no supported court template', async () => {
+    partidosRepository.findOne.mockResolvedValue(
+      Object.assign(new Partido(), {
+        id: partidoId,
+        estado: EstadoPartido.EN_JUEGO,
+        equipo_local: { id: localId },
+        equipo_visitante: { id: visitanteId },
+        fase: { torneo: { deporte: { plantilla_cancha: null } } },
+      }),
+    );
+
+    await expect(service.iniciar(partidoId, authorization)).rejects.toThrow(
+      'No se puede iniciar el seguimiento: el deporte del torneo no tiene una plantilla de cancha válida (FUTBOL, BALONCESTO o TENIS)',
+    );
+    expect(runner.launch).not.toHaveBeenCalled();
+  });
+
+  it('passes the tennis template and its dimensions to the simulator response', async () => {
+    partidosRepository.findOne.mockResolvedValue(
+      Object.assign(new Partido(), {
+        id: partidoId,
+        estado: EstadoPartido.EN_JUEGO,
+        equipo_local: { id: localId },
+        equipo_visitante: { id: visitanteId },
+        pelota: { id: '550e8400-e29b-41d4-a716-446655440216' },
+        fase: {
+          torneo: {
+            deporte: { plantilla_cancha: PlantillaCancha.TENIS },
+          },
+        },
+      }),
+    );
+
+    await expect(service.iniciar(partidoId, authorization)).resolves.toEqual(
+      expect.objectContaining({
+        plantilla_cancha: PlantillaCancha.TENIS,
+        dimensiones_cancha: {
+          largo_m: 23.77,
+          ancho_m: 10.97,
+          ancho_individuales_m: 8.23,
+          lineas_individuales_y_m: [1.37, 9.6],
+          lineas_dobles_y_m: [0, 10.97],
+        },
+      }),
+    );
+    expect(runner.launch).toHaveBeenCalledWith(
+      partidoId,
+      [jugadorId],
+      '550e8400-e29b-41d4-a716-446655440216',
+      PlantillaCancha.TENIS,
+      'test-token',
+    );
   });
 
   it('reports a missing match without starting the simulator', async () => {
@@ -126,6 +208,8 @@ describe('SeguimientoSimulatorService', () => {
       activo: false,
     });
     expect(kill).toHaveBeenCalledTimes(1);
-    expect(service.estado(partidoId).activo).toBe(false);
+    await expect(service.estado(partidoId)).resolves.toEqual(
+      expect.objectContaining({ activo: false }),
+    );
   });
 });

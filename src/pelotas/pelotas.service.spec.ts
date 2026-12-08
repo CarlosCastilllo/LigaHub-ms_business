@@ -187,6 +187,17 @@ describe('PelotasService', () => {
     expect(pelotasRepository.remove).toHaveBeenCalledTimes(1);
   });
 
+  it('rejects removing a pelota assigned to a partido', async () => {
+    pelotasRepository.findOne.mockResolvedValue(pelota(partido()));
+
+    await expect(service.remove(pelotaId)).rejects.toThrow(
+      new ConflictException(
+        'La pelota está asignada a un partido. Desasígnela primero',
+      ),
+    );
+    expect(pelotasRepository.remove).not.toHaveBeenCalled();
+  });
+
   it('returns 404 when the pelota does not exist', async () => {
     pelotasRepository.findOne.mockResolvedValue(null);
 

@@ -23,7 +23,11 @@ export class SecurityPermissionsClient {
 
   constructor(private readonly configService: ConfigService) {}
 
-  async assertAllowed(token: string, url: string, method: string): Promise<void> {
+  async assertAllowed(
+    token: string,
+    url: string,
+    method: string,
+  ): Promise<void> {
     const securityBaseUrl = this.configService.get<string>('MS_SECURITY');
     if (!securityBaseUrl) {
       this.logger.error('MS_SECURITY no esta configurada');
@@ -57,7 +61,7 @@ export class SecurityPermissionsClient {
         );
 
         if (status === 401) {
-          throw new UnauthorizedException('Token invalido o expirado');
+          throw new UnauthorizedException('Token inválido o expirado');
         }
         if (status === 403) {
           throw new ForbiddenException(

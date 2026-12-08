@@ -32,9 +32,15 @@ type Middleware = (socket: Socket, next: (error?: Error) => void) => void;
 
 describe('ChatGateway (HU-GH-01, CA-08)', () => {
   const convId = '550e8400-e29b-41d4-a716-446655440900';
-  const permissions = { assertAllowed: jest.fn<SecurityPermissionsClient['assertAllowed']>() };
-  const perfiles = { assertElegible: jest.fn<PerfilesService['assertElegible']>() };
-  const chatService = { enviarMensaje: jest.fn<ChatService['enviarMensaje']>() };
+  const permissions = {
+    assertAllowed: jest.fn<SecurityPermissionsClient['assertAllowed']>(),
+  };
+  const perfiles = {
+    assertElegible: jest.fn<PerfilesService['assertElegible']>(),
+  };
+  const chatService = {
+    enviarMensaje: jest.fn<ChatService['enviarMensaje']>(),
+  };
   const publisher = new ChatEventsPublisher();
   const gateway = new ChatGateway(
     permissions as unknown as SecurityPermissionsClient,
@@ -66,8 +72,8 @@ describe('ChatGateway (HU-GH-01, CA-08)', () => {
   /** Simula el handshake: middleware y, si lo acepta, la conexión. */
   const conectar = async (token: unknown = tokenPara(42)) => {
     const socket = socketFalso(token);
-    const error = await new Promise<(Error & { data?: unknown }) | undefined>((resolve) =>
-      middleware(socket as unknown as Socket, resolve),
+    const error = await new Promise<(Error & { data?: unknown }) | undefined>(
+      (resolve) => middleware(socket as unknown as Socket, resolve),
     );
     if (!error) await gateway.handleConnection(socket as unknown as Socket);
     return { socket, error };
@@ -79,7 +85,11 @@ describe('ChatGateway (HU-GH-01, CA-08)', () => {
       const { socket, error } = await conectar(token);
 
       expect(error).toBeUndefined();
-      expect(permissions.assertAllowed).toHaveBeenCalledWith(token, '/chat/conversaciones', 'GET');
+      expect(permissions.assertAllowed).toHaveBeenCalledWith(
+        token,
+        '/chat/conversaciones',
+        'GET',
+      );
       expect(perfiles.assertElegible).toHaveBeenCalledWith(42);
       expect(socket.join).toHaveBeenCalledWith('usuario:42');
       expect(socket.disconnect).not.toHaveBeenCalled();
@@ -90,35 +100,62 @@ describe('ChatGateway (HU-GH-01, CA-08)', () => {
       const token = tokenPara(42);
       const { socket } = await conectar(`Bearer ${token}`);
 
-      expect(permissions.assertAllowed).toHaveBeenCalledWith(token, '/chat/conversaciones', 'GET');
+      expect(permissions.assertAllowed).toHaveBeenCalledWith(
+        token,
+        '/chat/conversaciones',
+        'GET',
+      );
       gateway.handleDisconnect(socket as unknown as Socket);
     });
 
     it.each([
       ['without token', null, undefined, 401],
-      ['with an invalid session', tokenPara(42), new UnauthorizedException('Token invalido o expirado'), 401],
-      ['without the chat permission', tokenPara(42), new ForbiddenException('No tiene permiso para acceder a este recurso'), 403],
-      ['when security is down', tokenPara(42), new ServiceUnavailableException('Servicio de seguridad no disponible'), 503],
-    ])('refuses the handshake %s (connect_error with status)', async (_caso, token, fallo, status) => {
-      if (fallo) permissions.assertAllowed.mockRejectedValue(fallo);
+      [
+        'with an invalid session',
+        tokenPara(42),
+        new UnauthorizedException('Token inválido o expirado'),
+        401,
+      ],
+      [
+        'without the chat permission',
+        tokenPara(42),
+        new ForbiddenException('No tiene permiso para acceder a este recurso'),
+        403,
+      ],
+      [
+        'when security is down',
+        tokenPara(42),
+        new ServiceUnavailableException('Servicio de seguridad no disponible'),
+        503,
+      ],
+    ])(
+      'refuses the handshake %s (connect_error with status)',
+      async (_caso, token, fallo, status) => {
+        if (fallo) permissions.assertAllowed.mockRejectedValue(fallo);
 
-      const { socket, error } = await conectar(token);
+        const { socket, error } = await conectar(token);
 
-      expect(error?.data).toEqual(expect.objectContaining({ status }));
-      expect(socket.join).not.toHaveBeenCalled();
-    });
+        expect(error?.data).toEqual(expect.objectContaining({ status }));
+        expect(socket.join).not.toHaveBeenCalled();
+      },
+    );
 
     it('refuses a user without a hincha or jugador profile (D-1)', async () => {
       perfiles.assertElegible.mockRejectedValue(
-        new ForbiddenException('Debes completar tu perfil de hincha o jugador para usar el chat'),
+        new ForbiddenException(
+          'Debes completar tu perfil de hincha o jugador para usar el chat',
+        ),
       );
 
       const { error } = await conectar();
 
-      expect(error?.message).toBe('Debes completar tu perfil de hincha o jugador para usar el chat');
+      expect(error?.message).toBe(
+        'Debes completar tu perfil de hincha o jugador para usar el chat',
+      );
       expect(error?.data).toEqual({
         status: 403,
-        message: 'Debes completar tu perfil de hincha o jugador para usar el chat',
+        message:
+          'Debes completar tu perfil de hincha o jugador para usar el chat',
       });
     });
 
@@ -133,7 +170,10 @@ describe('ChatGateway (HU-GH-01, CA-08)', () => {
         enviado_en: new Date(),
       });
 
-      const ack = await gateway.enviar(socket as unknown as Socket, { conversacion_id: convId, contenido: 'hola' });
+      const ack = await gateway.enviar(socket as unknown as Socket, {
+        conversacion_id: convId,
+        contenido: 'hola',
+      });
 
       expect(ack.ok).toBe(true);
       gateway.handleDisconnect(socket as unknown as Socket);
@@ -144,17 +184,25 @@ describe('ChatGateway (HU-GH-01, CA-08)', () => {
 
       await gateway.handleConnection(socket as unknown as Socket);
 
-      expect(socket.emit).toHaveBeenCalledWith(EVENTO_ERROR, expect.objectContaining({ status: 401 }));
+      expect(socket.emit).toHaveBeenCalledWith(
+        EVENTO_ERROR,
+        expect.objectContaining({ status: 401 }),
+      );
       expect(socket.disconnect).toHaveBeenCalledWith(true);
     });
 
     it('disconnects when the token expires', async () => {
       jest.useFakeTimers();
-      const { socket } = await conectar(tokenPara(42, Math.floor(Date.now() / 1000) + 60));
+      const { socket } = await conectar(
+        tokenPara(42, Math.floor(Date.now() / 1000) + 60),
+      );
 
       jest.advanceTimersByTime(61_000);
 
-      expect(socket.emit).toHaveBeenCalledWith(EVENTO_ERROR, expect.objectContaining({ status: 401 }));
+      expect(socket.emit).toHaveBeenCalledWith(
+        EVENTO_ERROR,
+        expect.objectContaining({ status: 401 }),
+      );
       expect(socket.disconnect).toHaveBeenCalledWith(true);
     });
   });
@@ -184,7 +232,12 @@ describe('ChatGateway (HU-GH-01, CA-08)', () => {
         `/chat/conversaciones/${convId}/mensajes`,
         'POST',
       );
-      expect(chatService.enviarMensaje).toHaveBeenCalledWith(42, convId, 'hola', `Bearer ${token}`);
+      expect(chatService.enviarMensaje).toHaveBeenCalledWith(
+        42,
+        convId,
+        'hola',
+        `Bearer ${token}`,
+      );
       expect(ack).toEqual({ ok: true, mensaje });
       gateway.handleDisconnect(socket as unknown as Socket);
     });
@@ -229,14 +282,20 @@ describe('ChatGateway (HU-GH-01, CA-08)', () => {
 
     it('disconnects when the session was closed meanwhile (FR-016)', async () => {
       const { socket } = await conectar();
-      permissions.assertAllowed.mockRejectedValue(new UnauthorizedException('Token invalido o expirado'));
+      permissions.assertAllowed.mockRejectedValue(
+        new UnauthorizedException('Token inválido o expirado'),
+      );
 
       const ack = await gateway.enviar(socket as unknown as Socket, {
         conversacion_id: convId,
         contenido: 'hola',
       });
 
-      expect(ack).toEqual({ ok: false, status: 401, message: 'Token invalido o expirado' });
+      expect(ack).toEqual({
+        ok: false,
+        status: 401,
+        message: 'Token inválido o expirado',
+      });
       expect(socket.disconnect).toHaveBeenCalledWith(true);
       expect(chatService.enviarMensaje).not.toHaveBeenCalled();
     });

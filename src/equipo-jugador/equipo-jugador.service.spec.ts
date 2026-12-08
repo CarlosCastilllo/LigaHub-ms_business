@@ -90,7 +90,9 @@ describe('EquipoJugadorService', () => {
     it('rejects a contract whose end date is before its start date', async () => {
       await expect(
         service.create({ ...dto, fecha_fin: '2026-01-14' }),
-      ).rejects.toBeInstanceOf(BadRequestException);
+      ).rejects.toThrow(
+        'La fecha de fin debe ser igual o posterior a la fecha de inicio',
+      );
       expect(equiposRepository.findOne).not.toHaveBeenCalled();
       expect(relacionesRepository.save).not.toHaveBeenCalled();
     });

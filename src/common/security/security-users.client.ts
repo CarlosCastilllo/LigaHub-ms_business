@@ -48,7 +48,9 @@ export class SecurityUsersClient {
       if (!data?.email) return null;
       return { email: data.email, name: data.name ?? '' };
     } catch (error) {
-      const status = axios.isAxiosError(error) ? error.response?.status : undefined;
+      const status = axios.isAxiosError(error)
+        ? error.response?.status
+        : undefined;
       this.logger.warn(
         `No fue posible obtener el correo del usuario ${userId}: ${status ?? 'sin respuesta'}`,
       );
@@ -56,10 +58,15 @@ export class SecurityUsersClient {
     }
   }
 
-  async assertUserExists(userId: number, authorization?: string): Promise<void> {
+  async assertUserExists(
+    userId: number,
+    authorization?: string,
+  ): Promise<void> {
     const securityBaseUrl = this.configService.get<string>('MS_SECURITY');
     if (!securityBaseUrl) {
-      throw new ServiceUnavailableException('Servicio de seguridad no configurado');
+      throw new ServiceUnavailableException(
+        'Servicio de seguridad no configurado',
+      );
     }
 
     try {
@@ -68,20 +75,28 @@ export class SecurityUsersClient {
         timeout: 5000,
       });
     } catch (error) {
-      const status = axios.isAxiosError(error) ? error.response?.status : undefined;
+      const status = axios.isAxiosError(error)
+        ? error.response?.status
+        : undefined;
       if (status === 404) {
-        throw new NotFoundException(`User with id ${userId} not found`);
+        throw new NotFoundException(
+          `No se encontró el usuario con id ${userId}`,
+        );
       }
       if (status === 401) {
-        throw new UnauthorizedException('Token invalido o expirado');
+        throw new UnauthorizedException('Token inválido o expirado');
       }
       if (status === 403) {
-        throw new ForbiddenException('No tiene permiso para consultar usuarios');
+        throw new ForbiddenException(
+          'No tiene permiso para consultar usuarios',
+        );
       }
       this.logger.error(
         `No fue posible consultar el usuario ${userId}: ${status ?? 'sin respuesta'}`,
       );
-      throw new ServiceUnavailableException('Servicio de seguridad no disponible');
+      throw new ServiceUnavailableException(
+        'Servicio de seguridad no disponible',
+      );
     }
   }
   /**
@@ -104,7 +119,9 @@ export class SecurityUsersClient {
       );
       return { id: Number(data.id), name: data.name, email: data.email };
     } catch (error) {
-      const status = axios.isAxiosError(error) ? error.response?.status : undefined;
+      const status = axios.isAxiosError(error)
+        ? error.response?.status
+        : undefined;
       if (status === 404) return null;
       throw this.translate(status, 'buscar el destinatario');
     }
@@ -135,7 +152,9 @@ export class SecurityUsersClient {
       }
       return estados;
     } catch (error) {
-      const status = axios.isAxiosError(error) ? error.response?.status : undefined;
+      const status = axios.isAxiosError(error)
+        ? error.response?.status
+        : undefined;
       throw this.translate(status, 'consultar el estado de las cuentas');
     }
   }
@@ -153,7 +172,9 @@ export class SecurityUsersClient {
       );
       return { id: Number(data.id), name: data.name, email: data.email };
     } catch (error) {
-      const status = axios.isAxiosError(error) ? error.response?.status : undefined;
+      const status = axios.isAxiosError(error)
+        ? error.response?.status
+        : undefined;
       throw this.translate(status, 'consultar el usuario de la sesión');
     }
   }
@@ -161,21 +182,25 @@ export class SecurityUsersClient {
   private requireBaseUrl(): string {
     const securityBaseUrl = this.configService.get<string>('MS_SECURITY');
     if (!securityBaseUrl) {
-      throw new ServiceUnavailableException('Servicio de seguridad no configurado');
+      throw new ServiceUnavailableException(
+        'Servicio de seguridad no configurado',
+      );
     }
     return securityBaseUrl;
   }
 
   private translate(status: number | undefined, accion: string): Error {
     if (status === 401) {
-      return new UnauthorizedException('Token invalido o expirado');
+      return new UnauthorizedException('Token inválido o expirado');
     }
     if (status === 403) {
-      return new ForbiddenException('No tiene permiso para acceder a este recurso');
+      return new ForbiddenException(
+        'No tiene permiso para acceder a este recurso',
+      );
     }
-    this.logger.error(
-      `No fue posible ${accion}: ${status ?? 'sin respuesta'}`,
+    this.logger.error(`No fue posible ${accion}: ${status ?? 'sin respuesta'}`);
+    return new ServiceUnavailableException(
+      'Servicio de seguridad no disponible',
     );
-    return new ServiceUnavailableException('Servicio de seguridad no disponible');
   }
 }

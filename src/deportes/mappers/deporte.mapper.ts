@@ -11,16 +11,17 @@ export class DeporteMapper {
     return Object.assign(new Deporte(), {
       nombre: dto.nombre,
       descripcion: dto.descripcion,
+      plantilla_cancha: dto.plantilla_cancha,
       deporte_padre: deportePadre ?? null,
     });
   }
 
-  static mergeEntity(
-    entity: Deporte,
-    dto: UpdateDeporteDto,
-  ): Deporte {
+  static mergeEntity(entity: Deporte, dto: UpdateDeporteDto): Deporte {
     if (dto.nombre !== undefined) entity.nombre = dto.nombre;
     if (dto.descripcion !== undefined) entity.descripcion = dto.descripcion;
+    if (dto.plantilla_cancha !== undefined) {
+      entity.plantilla_cancha = dto.plantilla_cancha;
+    }
     return entity;
   }
 
@@ -29,6 +30,7 @@ export class DeporteMapper {
       id: entity.id,
       nombre: entity.nombre,
       descripcion: entity.descripcion,
+      plantilla_cancha: entity.plantilla_cancha,
       deporte_padre_id:
         entity.deporte_padre?.id ?? entity.deporte_padre_id ?? null,
     };

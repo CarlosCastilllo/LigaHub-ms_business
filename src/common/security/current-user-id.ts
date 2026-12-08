@@ -14,7 +14,7 @@ export function userIdFromAuthorization(authorization?: string): number {
   const token = authorization?.split(' ')[1];
   const payload = token?.split('.')[1];
   if (!payload) {
-    throw new UnauthorizedException('Token de autorizacion faltante');
+    throw new UnauthorizedException('Falta el token de autorización');
   }
   try {
     const claims = JSON.parse(
